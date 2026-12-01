@@ -1185,7 +1185,7 @@ static void Task_InputHandler_Info(u8 taskId)
                 PokeSum_SeekToNextMon(taskId, 1);
                 return;
             }
-            else if (JOY_NEW(A_BUTTON))
+            else if (JOY_NEW(A_BUTTON) || (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS && JOY_NEW(SELECT_BUTTON)))
             {
                 if (sMonSummaryScreen->curPageIndex == PSS_PAGE_INFO)
                 {
