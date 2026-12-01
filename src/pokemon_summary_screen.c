@@ -2614,10 +2614,14 @@ static void PrintSkillsPage(void)
         for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
             totalEvs += GetMonData(&sMonSummaryScreen->currentMon, GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
 
-        StringCopy(evTotalText, _("Total: "));
-        ConvertIntToDecimalStringN(evValueText, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 3);
-        StringAppend(evTotalText, evValueText);
-        StringAppend(evTotalText, _("/510"));
+        {
+            static const u8 totalLabel[] = _("Total: ");
+            static const u8 totalSuffix[] = _("/510");
+            StringCopy(evTotalText, totalLabel);
+            ConvertIntToDecimalStringN(evValueText, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 3);
+            StringAppend(evTotalText, evValueText);
+            StringAppend(evTotalText, totalSuffix);
+        }
         AddTextPrinterParameterized3(windowId, FONT_SMALL, 1, 91, sLevelNickTextColors[0], TEXT_SKIP_DRAW, evTotalText);
     }
 }
