@@ -1185,26 +1185,12 @@ static void Task_InputHandler_Info(u8 taskId)
                 PokeSum_SeekToNextMon(taskId, 1);
                 return;
             }
-            else if (JOY_NEW(A_BUTTON) || (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS && JOY_NEW(SELECT_BUTTON)))
+            else if (JOY_NEW(A_BUTTON))
             {
                 if (sMonSummaryScreen->curPageIndex == PSS_PAGE_INFO)
                 {
                     PlaySE(SE_SELECT);
                     sMonSummaryScreen->state3270 = PSS_STATE3270_ATEXIT_FADEOUT;
-                }
-                else if (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS)
-                {
-                    sMonSummaryScreen->skillsDisplayMode++;
-                    if (sMonSummaryScreen->skillsDisplayMode >= SUMMARY_SKILLS_MODE_COUNT)
-                        sMonSummaryScreen->skillsDisplayMode = SUMMARY_SKILLS_STATS;
-
-                    PlaySE(SE_SELECT);
-                    BufferMonSkills();
-                    PokeSum_PrintRightPaneText();
-                    PokeSum_PrintPageHeaderText(PSS_PAGE_SKILLS);
-                    CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_PAGE_NAME], 2);
-                    CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_CONTROLS], 2);
-                    CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], 2);
                 }
                 else if (sMonSummaryScreen->curPageIndex == PSS_PAGE_MOVES)
                 {
@@ -1314,6 +1300,11 @@ static void Task_PokeSum_FlipPages(u8 taskId)
 
         break;
     case 7:
+        if (sMonSummaryScreen->curPageIndex >= PSS_PAGE_SKILLS && sMonSummaryScreen->curPageIndex <= PSS_PAGE_EVS)
+        {
+            sMonSummaryScreen->skillsDisplayMode = sMonSummaryScreen->curPageIndex - PSS_PAGE_SKILLS;
+            BufferMonSkills();
+        }
         PokeSum_PrintRightPaneText();
         if (sMonSummaryScreen->curPageIndex != PSS_PAGE_MOVES_INFO)
             PokeSum_PrintBottomPaneText();
@@ -1691,6 +1682,8 @@ static void PokeSum_ShowSpritesBeforePageFlip(void)
         ShowOrHideExpBarObjs(FALSE);
         break;
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
         break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 0)
@@ -1864,6 +1857,8 @@ static void PokeSum_CopyNewBgTilemapBeforePageFlip_2(void)
         CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
         if (sMonSummaryScreen->pageFlipDirection == 1)
             CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageMoves_Tilemap, 0, 0);
         else
@@ -1898,6 +1893,8 @@ static void PokeSum_CopyNewBgTilemapBeforePageFlip(void)
         CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
         break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
@@ -2514,6 +2511,8 @@ static void PokeSum_PrintRightPaneText(void)
         PrintInfoPage();
         break;
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
         PrintSkillsPage();
         break;
     case PSS_PAGE_MOVES:
@@ -2653,9 +2652,24 @@ static void PokeSum_PrintBottomPaneText(void)
         PokeSum_PrintTrainerMemo();
         break;
     case PSS_PAGE_SKILLS:
-        if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_STATS)
-            PokeSum_PrintExpPoints_NextLv();
+        PokeSum_PrintExpPoints_NextLv();
         break;
+    case PSS_PAGE_IVS:
+        break;
+    case PSS_PAGE_EVS:
+    {
+        u8 stat;
+        u16 totalEv = 0;
+        u8 totalEvStr[5];
+        for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
+            totalEv += GetMonData(&sMonSummaryScreen->currentMon, GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
+        ConvertIntToDecimalStringN(totalEvStr, totalEv, STR_CONV_MODE_LEFT_ALIGN, 4);
+        AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_TRAINER_MEMO], FONT_NORMAL,
+                                     2, 2, sLevelNickTextColors[0], TEXT_SKIP_DRAW, _("Total EVs:"));
+        AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_TRAINER_MEMO], FONT_NORMAL,
+                                     74, 2, sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalEvStr);
+        break;
+    }
     case PSS_PAGE_MOVES_INFO:
         PokeSum_PrintSelectedMoveStats();
         break;
@@ -2951,6 +2965,8 @@ static void PokeSum_PrintAbilityDataOrMoveTypes(void)
     case PSS_PAGE_INFO:
         break;
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
         PokeSum_PrintAbilityNameAndDesc();
         break;
     case PSS_PAGE_MOVES:
@@ -3007,17 +3023,18 @@ static void PokeSum_PrintPageHeaderText(u8 curPageIndex)
         PrintMonLevelNickOnWindow2(gText_PokeSum_NoData);
         break;
     case PSS_PAGE_SKILLS:
-        if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_IVS)
-            PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonIVs);
-        else if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_EVS)
-            PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonEVs);
-        else
-            PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonSkills);
-
-        if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_STATS)
-            PokeSum_PrintControlsString(gText_PokeSum_Controls_Page);
-        else
-            PokeSum_PrintControlsString(gText_PokeSum_Controls_Data);
+        PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonSkills);
+        PokeSum_PrintControlsString(gText_PokeSum_Controls_Page);
+        PrintMonLevelNickOnWindow2(gText_PokeSum_NoData);
+        break;
+    case PSS_PAGE_IVS:
+        PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonIVs);
+        PokeSum_PrintControlsString(gText_PokeSum_Controls_Page);
+        PrintMonLevelNickOnWindow2(gText_PokeSum_NoData);
+        break;
+    case PSS_PAGE_EVS:
+        PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonEVs);
+        PokeSum_PrintControlsString(gText_PokeSum_Controls_Page);
         PrintMonLevelNickOnWindow2(gText_PokeSum_NoData);
         break;
     case PSS_PAGE_MOVES:
@@ -3233,6 +3250,8 @@ static void PokeSum_CreateWindows(void)
             sMonSummaryScreen->windowIds[i + 3] = AddWindow(&sWindowTemplates_Info[i]);
             break;
         case PSS_PAGE_SKILLS:
+        case PSS_PAGE_IVS:
+        case PSS_PAGE_EVS:
             sMonSummaryScreen->windowIds[i + 3] = AddWindow(&sWindowTemplates_Skills[i]);
             break;
         case PSS_PAGE_MOVES:
@@ -3280,6 +3299,8 @@ static void PokeSum_AddWindows(u8 curPageIndex)
             sMonSummaryScreen->windowIds[i + 3] = AddWindow(&sWindowTemplates_Info[i]);
             break;
         case PSS_PAGE_SKILLS:
+        case PSS_PAGE_IVS:
+        case PSS_PAGE_EVS:
         default:
             sMonSummaryScreen->windowIds[i + 3] = AddWindow(&sWindowTemplates_Skills[i]);
             break;
@@ -3307,6 +3328,8 @@ static void PokeSum_SetHelpContext(void)
         SetHelpContext(HELPCONTEXT_POKEMON_INFO);
         break;
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
         SetHelpContext(HELPCONTEXT_POKEMON_SKILLS);
         break;
     case PSS_PAGE_MOVES:
@@ -3379,6 +3402,8 @@ static void PokeSum_DrawPageProgressTiles(void)
         }
         break;
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
         FillBgTilemapBufferRect(3, 49 + PAGE_PROGRESS_BASE_TILE_NUM, 13, 0, 1, 1, 0);
         FillBgTilemapBufferRect(3, 65 + PAGE_PROGRESS_BASE_TILE_NUM, 13, 1, 1, 1, 0);
         FillBgTilemapBufferRect(3,  1 + PAGE_PROGRESS_BASE_TILE_NUM, 14, 0, 1, 1, 0);
@@ -3445,6 +3470,8 @@ static void PokeSum_PrintMonTypeIcons(void)
         }
         break;
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
         break;
     case PSS_PAGE_MOVES:
         break;
@@ -5245,6 +5272,8 @@ static void PokeSum_UpdateWin1ActiveFlag(u8 curPageIndex)
     {
     case PSS_PAGE_INFO:
     case PSS_PAGE_SKILLS:
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
     case PSS_PAGE_MOVES:
         SetGpuReg(REG_OFFSET_DISPCNT, GetGpuReg(REG_OFFSET_DISPCNT) | DISPCNT_WIN1_ON);
         break;
