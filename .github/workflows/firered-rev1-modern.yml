@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/firered-modernization
+      - experiment/dedicated-iv-ev-pages
   pull_request:
     branches:
       - master
