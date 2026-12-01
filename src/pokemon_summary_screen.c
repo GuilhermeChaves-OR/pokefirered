@@ -1644,6 +1644,15 @@ static void PokeSum_HideSpritesBeforePageFlip(void)
         ShowOrHideHpBarObjs(TRUE);
         ShowOrHideExpBarObjs(TRUE);
         break;
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
+        // IV/EV pages retain the Pokémon portrait but suppress UI sprites
+        // that belong to the original EXP/status footer.
+        ShowOrHideExpBarObjs(TRUE);
+        ShowOrHideStatusIcon(TRUE);
+        HideShowPokerusIcon(TRUE);
+        HideShowShinyStar(TRUE);
+        break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
         {
@@ -1680,16 +1689,18 @@ static void PokeSum_ShowSpritesBeforePageFlip(void)
     case PSS_PAGE_INFO:
         ShowOrHideHpBarObjs(FALSE);
         ShowOrHideExpBarObjs(FALSE);
+        ShowOrHideStatusIcon(FALSE);
+        HideShowPokerusIcon(FALSE);
+        HideShowShinyStar(FALSE);
         break;
     case PSS_PAGE_SKILLS:
+        ShowOrHideStatusIcon(FALSE);
+        HideShowPokerusIcon(FALSE);
+        HideShowShinyStar(FALSE);
+        break;
     case PSS_PAGE_EVS:
         break;
     case PSS_PAGE_IVS:
-        if (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS && sMonSummaryScreen->pageFlipDirection == 0)
-        {
-            ShowOrHideHpBarObjs(FALSE);
-            ShowOrHideExpBarObjs(FALSE);
-        }
         break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
@@ -1857,13 +1868,16 @@ static void PokeSum_CopyNewBgTilemapBeforePageFlip_2(void)
         CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
         if (sMonSummaryScreen->pageFlipDirection == 1)
             CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageMoves_Tilemap, 0, 0);
         else
             CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageInfo_Tilemap, 0, 0);
-
+        break;
+    case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
+        // Both utility pages use the clean six-stat layout from the Skills artwork.
+        // Never expose the Info tilemap (No., NAME, TYPE, OT, IDNo., ITEM, Memo).
+        CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
@@ -3006,15 +3020,12 @@ static void PokeSum_PrintAbilityDataOrMoveTypes(void)
 
 static void PokeSum_PrintAbilityNameAndDesc(void)
 {
-    static const u8 abilityLabel[] = _("Ability:");
     u8 windowId = sMonSummaryScreen->windowIds[5];
 
     FillWindowPixelBuffer(windowId, 0);
 
-    // Keep the label and ability name on one baseline, with the description
-    // aligned below them inside the full-width ability panel.
-    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
-                                 2, 1, sLevelNickTextColors[0], TEXT_SKIP_DRAW, abilityLabel);
+    // The Skills/utility tilemap already contains the ABILITY heading.
+    // Draw only the ability value and description to avoid a doubled label.
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  52, 1, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.abilityNameStrBuf);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
