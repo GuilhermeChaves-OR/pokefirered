@@ -1,0 +1,32 @@
+name: FireRed Rev 1 Modern Build
+
+on:
+  push:
+    branches:
+      - feature/firered-modernization
+  pull_request:
+    branches:
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi binutils-arm-none-eabi libpng-dev
+
+      - name: Build FireRed Rev 1 with modern compiler
+        run: make -j2 firered_rev1_modern
+
+      - name: Upload ROM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokefirered-rev1-modern
+          path: pokefirered_rev1_modern.gba
+          if-no-files-found: error
