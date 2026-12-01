@@ -57,6 +57,7 @@ static void PokeSum_InitBgCoordsBeforePageFlips(void);
 static u8 PokeSum_IsPageFlipFinished(u8);
 static void PokeSum_SetHelpContext(void);
 static void Task_HandleInput_SelectMove(u8 id);
+static void PokeSum_RefreshIvEvOverlay(void);
 static void PokeSum_CopyNewBgTilemapBeforePageFlip_2(void);
 static void PokeSum_CopyNewBgTilemapBeforePageFlip(void);
 static void PokeSum_DrawPageProgressTiles(void);
@@ -205,6 +206,8 @@ struct PokemonSummaryScreenData
     u8 ALIGNED(4) lastIndex; /* 0x3210 */
     u8 ALIGNED(4) curPageIndex; /* 0x3214 */
     u8 ALIGNED(4) skillsDisplayMode;
+    u8 ALIGNED(4) ivEvViewMode; // 0: normal, 1: menu, 2: IVs, 3: EVs
+    u8 ALIGNED(4) ivEvMenuSelection;
     u8 ALIGNED(4) unk3218; /* 0x3218 */
     u8 ALIGNED(4) isBoxMon; /* 0x321C */
     u8 ALIGNED(4) monTypes[2]; /* 0x3220 */
@@ -1133,6 +1136,41 @@ static void Task_InputHandler_Info(u8 taskId)
         else if (FuncIsActiveTask(Task_PokeSum_SwitchDisplayedPokemon))
             return;
 
+        if (sMonSummaryScreen->ivEvViewMode != 0)
+        {
+            if (JOY_NEW(DPAD_UP) || JOY_NEW(DPAD_DOWN))
+            {
+                if (sMonSummaryScreen->ivEvViewMode == 1)
+                {
+                    sMonSummaryScreen->ivEvMenuSelection ^= 1;
+                    PlaySE(SE_SELECT);
+                    PokeSum_RefreshIvEvOverlay();
+                }
+                return;
+            }
+            else if (JOY_NEW(A_BUTTON))
+            {
+                if (sMonSummaryScreen->ivEvViewMode == 1)
+                {
+                    sMonSummaryScreen->ivEvViewMode = sMonSummaryScreen->ivEvMenuSelection ? 3 : 2;
+                    PlaySE(SE_SELECT);
+                    PokeSum_RefreshIvEvOverlay();
+                }
+                return;
+            }
+            else if (JOY_NEW(B_BUTTON))
+            {
+                if (sMonSummaryScreen->ivEvViewMode == 1)
+                    sMonSummaryScreen->ivEvViewMode = 0;
+                else
+                    sMonSummaryScreen->ivEvViewMode = 1;
+                PlaySE(SE_SELECT);
+                PokeSum_RefreshIvEvOverlay();
+                return;
+            }
+            return;
+        }
+
         if (sMonSummaryScreen->curPageIndex != PSS_PAGE_MOVES_INFO)
         {
             if (IsPageFlipInput(1) == TRUE)
@@ -1191,6 +1229,13 @@ static void Task_InputHandler_Info(u8 taskId)
                 {
                     PlaySE(SE_SELECT);
                     sMonSummaryScreen->state3270 = PSS_STATE3270_ATEXIT_FADEOUT;
+                }
+                else if (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS && !sMonSummaryScreen->isEgg)
+                {
+                    sMonSummaryScreen->ivEvViewMode = 1;
+                    sMonSummaryScreen->ivEvMenuSelection = 0;
+                    PlaySE(SE_SELECT);
+                    PokeSum_RefreshIvEvOverlay();
                 }
                 else if (sMonSummaryScreen->curPageIndex == PSS_PAGE_MOVES)
                 {
@@ -2626,6 +2671,76 @@ static void PrintSkillsPage(void)
                                      sLevelNickTextColors[0], TEXT_SKIP_DRAW,
                                      sMonSummaryScreen->summary.expToNextLevelStrBuf);
     }
+}
+
+static void PokeSum_RefreshIvEvOverlay(void)
+{
+    static const u8 menuTitle[] = _("IVs / EVs");
+    static const u8 menuControls[] = _("A: Select B: Back");
+    static const u8 ivTitle[] = _("Individual Values");
+    static const u8 evTitle[] = _("Effort Values");
+    static const u8 backControls[] = _("B: Back");
+    static const u8 ivOption[] = _("> IVs");
+    static const u8 evOption[] = _("> EVs");
+    static const u8 plainIvOption[] = _("  IVs");
+    static const u8 plainEvOption[] = _("  EVs");
+    static const u8 totalLabel[] = _("Total:");
+    u8 windowId;
+    u8 totalStr[5];
+    u16 totalEvs = 0;
+    enum PokemonSummaryStat stat;
+
+    windowId = sMonSummaryScreen->windowIds[POKESUM_WIN_TRAINER_MEMO];
+
+    if (sMonSummaryScreen->ivEvViewMode == 0)
+    {
+        sMonSummaryScreen->skillsDisplayMode = SUMMARY_SKILLS_STATS;
+        BufferMonSkills();
+        PokeSum_PrintPageHeaderText(PSS_PAGE_SKILLS);
+        PokeSum_PrintRightPaneText();
+        PokeSum_PrintBottomPaneText();
+    }
+    else if (sMonSummaryScreen->ivEvViewMode == 1)
+    {
+        PokeSum_PrintPageName(menuTitle);
+        PokeSum_PrintControlsString(menuControls);
+        FillWindowPixelBuffer(windowId, 0);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 4, 0,
+                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                     sMonSummaryScreen->ivEvMenuSelection == 0 ? ivOption : plainIvOption);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 4, 14,
+                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                     sMonSummaryScreen->ivEvMenuSelection == 1 ? evOption : plainEvOption);
+        PutWindowTilemap(windowId);
+    }
+    else
+    {
+        sMonSummaryScreen->skillsDisplayMode = (sMonSummaryScreen->ivEvViewMode == 2)
+                                             ? SUMMARY_SKILLS_IVS : SUMMARY_SKILLS_EVS;
+        BufferMonSkills();
+        PokeSum_PrintPageName((sMonSummaryScreen->ivEvViewMode == 2) ? ivTitle : evTitle);
+        PokeSum_PrintControlsString(backControls);
+        PokeSum_PrintRightPaneText();
+
+        FillWindowPixelBuffer(windowId, 0);
+        if (sMonSummaryScreen->ivEvViewMode == 3)
+        {
+            for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
+                totalEvs += GetMonData(&sMonSummaryScreen->currentMon,
+                                       GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
+            ConvertIntToDecimalStringN(totalStr, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 4);
+            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 2,
+                                         sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalLabel);
+            AddTextPrinterParameterized3(windowId, FONT_SMALL, 48, 2,
+                                         sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalStr);
+        }
+        PutWindowTilemap(windowId);
+    }
+
+    CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_PAGE_NAME], 2);
+    CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_CONTROLS], 2);
+    CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], 2);
+    CopyWindowToVram(windowId, 2);
 }
 
 #define GetMoveNamePrinterYpos(x) ((x) * 28 + 5)
