@@ -2658,6 +2658,7 @@ static void PokeSum_PrintBottomPaneText(void)
         break;
     case PSS_PAGE_EVS:
     {
+        static const u8 totalEvLabel[] = _("Total EVs:");
         u8 stat;
         u16 totalEv = 0;
         u8 totalEvStr[5];
@@ -2665,7 +2666,7 @@ static void PokeSum_PrintBottomPaneText(void)
             totalEv += GetMonData(&sMonSummaryScreen->currentMon, GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
         ConvertIntToDecimalStringN(totalEvStr, totalEv, STR_CONV_MODE_LEFT_ALIGN, 4);
         AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_TRAINER_MEMO], FONT_NORMAL,
-                                     2, 2, sLevelNickTextColors[0], TEXT_SKIP_DRAW, _("Total EVs:"));
+                                     2, 2, sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalEvLabel);
         AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_TRAINER_MEMO], FONT_NORMAL,
                                      74, 2, sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalEvStr);
         break;
