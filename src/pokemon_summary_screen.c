@@ -1345,9 +1345,9 @@ static void Task_PokeSum_FlipPages(u8 taskId)
 
         break;
     case 7:
-        if (sMonSummaryScreen->curPageIndex >= PSS_PAGE_SKILLS && sMonSummaryScreen->curPageIndex <= PSS_PAGE_EVS)
+        if (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS)
         {
-            sMonSummaryScreen->skillsDisplayMode = sMonSummaryScreen->curPageIndex - PSS_PAGE_SKILLS;
+            sMonSummaryScreen->skillsDisplayMode = SUMMARY_SKILLS_STATS;
             BufferMonSkills();
         }
         PokeSum_PrintRightPaneText();
@@ -1689,15 +1689,6 @@ static void PokeSum_HideSpritesBeforePageFlip(void)
         ShowOrHideHpBarObjs(TRUE);
         ShowOrHideExpBarObjs(TRUE);
         break;
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
-        // IV/EV pages retain the Pokémon portrait but suppress UI sprites
-        // that belong to the original EXP/status footer.
-        ShowOrHideExpBarObjs(TRUE);
-        ShowOrHideStatusIcon(TRUE);
-        HideShowPokerusIcon(TRUE);
-        HideShowShinyStar(TRUE);
-        break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
         {
@@ -1739,14 +1730,6 @@ static void PokeSum_ShowSpritesBeforePageFlip(void)
         HideShowShinyStar(FALSE);
         break;
     case PSS_PAGE_SKILLS:
-        ShowOrHideStatusIcon(FALSE);
-        HideShowPokerusIcon(FALSE);
-        HideShowShinyStar(FALSE);
-        break;
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
-        // Utility pages hide the EXP bar, but the destination still needs the
-        // normal status, Pokérus and shiny indicators when leaving these pages.
         ShowOrHideStatusIcon(FALSE);
         HideShowPokerusIcon(FALSE);
         HideShowShinyStar(FALSE);
@@ -1917,24 +1900,10 @@ static void PokeSum_CopyNewBgTilemapBeforePageFlip_2(void)
         CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_SKILLS:
-        if (sMonSummaryScreen->curPageIndex == PSS_PAGE_IVS && sMonSummaryScreen->pageFlipDirection == 1)
-        {
-            // Skills -> IVs: initialize both page layers with the six-stat artwork
-            // before the new page becomes visible.
-            CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
-            CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
-        }
-        else if (sMonSummaryScreen->pageFlipDirection == 1)
+        if (sMonSummaryScreen->pageFlipDirection == 1)
             CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageMoves_Tilemap, 0, 0);
         else
             CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageInfo_Tilemap, 0, 0);
-        break;
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
-        // Both sides of the utility-page flip must use the same six-stat artwork.
-        // This prevents the Info/Trainer labels from reappearing on the reverse BG.
-        CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
-        CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
@@ -1964,8 +1933,6 @@ static void PokeSum_CopyNewBgTilemapBeforePageFlip(void)
         CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
         break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
@@ -2582,8 +2549,6 @@ static void PokeSum_PrintRightPaneText(void)
         PrintInfoPage();
         break;
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
         PrintSkillsPage();
         break;
     case PSS_PAGE_MOVES:
@@ -2823,10 +2788,6 @@ static void PokeSum_PrintBottomPaneText(void)
         break;
     case PSS_PAGE_SKILLS:
         PokeSum_PrintExpPoints_NextLv();
-        break;
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
-        // IV/EV pages intentionally leave the experience panel empty.
         break;
     case PSS_PAGE_MOVES_INFO:
         PokeSum_PrintSelectedMoveStats();
@@ -3123,14 +3084,6 @@ static void PokeSum_PrintAbilityDataOrMoveTypes(void)
     case PSS_PAGE_INFO:
         break;
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
-        if (sMonSummaryScreen->curPageIndex == PSS_PAGE_IVS || sMonSummaryScreen->curPageIndex == PSS_PAGE_EVS)
-        {
-            // These utility pages do not need the status/Pokérus badges over the footer.
-            ShowOrHideStatusIcon(TRUE);
-            HideShowPokerusIcon(TRUE);
-        }
         PokeSum_PrintAbilityNameAndDesc();
         break;
     case PSS_PAGE_MOVES:
@@ -3190,16 +3143,6 @@ static void PokeSum_PrintPageHeaderText(u8 curPageIndex)
         break;
     case PSS_PAGE_SKILLS:
         PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonSkills);
-        PokeSum_PrintControlsString(gText_PokeSum_Controls_Page);
-        PrintMonLevelNickOnWindow2(gText_PokeSum_NoData);
-        break;
-    case PSS_PAGE_IVS:
-        PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonIVs);
-        PokeSum_PrintControlsString(gText_PokeSum_Controls_Page);
-        PrintMonLevelNickOnWindow2(gText_PokeSum_NoData);
-        break;
-    case PSS_PAGE_EVS:
-        PokeSum_PrintPageName(gText_PokeSum_PageName_PokemonEVs);
         PokeSum_PrintControlsString(gText_PokeSum_Controls_Page);
         PrintMonLevelNickOnWindow2(gText_PokeSum_NoData);
         break;
@@ -3416,8 +3359,6 @@ static void PokeSum_CreateWindows(void)
             sMonSummaryScreen->windowIds[i + 3] = AddWindow(&sWindowTemplates_Info[i]);
             break;
         case PSS_PAGE_SKILLS:
-        case PSS_PAGE_IVS:
-        case PSS_PAGE_EVS:
             sMonSummaryScreen->windowIds[i + 3] = AddWindow(&sWindowTemplates_Skills[i]);
             break;
         case PSS_PAGE_MOVES:
@@ -3465,8 +3406,6 @@ static void PokeSum_AddWindows(u8 curPageIndex)
             sMonSummaryScreen->windowIds[i + 3] = AddWindow(&sWindowTemplates_Info[i]);
             break;
         case PSS_PAGE_SKILLS:
-        case PSS_PAGE_IVS:
-        case PSS_PAGE_EVS:
         default:
             sMonSummaryScreen->windowIds[i + 3] = AddWindow(&sWindowTemplates_Skills[i]);
             break;
@@ -3494,8 +3433,6 @@ static void PokeSum_SetHelpContext(void)
         SetHelpContext(HELPCONTEXT_POKEMON_INFO);
         break;
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
         SetHelpContext(HELPCONTEXT_POKEMON_SKILLS);
         break;
     case PSS_PAGE_MOVES:
@@ -3568,8 +3505,6 @@ static void PokeSum_DrawPageProgressTiles(void)
         }
         break;
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
         FillBgTilemapBufferRect(3, 49 + PAGE_PROGRESS_BASE_TILE_NUM, 13, 0, 1, 1, 0);
         FillBgTilemapBufferRect(3, 65 + PAGE_PROGRESS_BASE_TILE_NUM, 13, 1, 1, 1, 0);
         FillBgTilemapBufferRect(3,  1 + PAGE_PROGRESS_BASE_TILE_NUM, 14, 0, 1, 1, 0);
@@ -3636,8 +3571,6 @@ static void PokeSum_PrintMonTypeIcons(void)
         }
         break;
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
         break;
     case PSS_PAGE_MOVES:
         break;
@@ -5438,8 +5371,6 @@ static void PokeSum_UpdateWin1ActiveFlag(u8 curPageIndex)
     {
     case PSS_PAGE_INFO:
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
-    case PSS_PAGE_EVS:
     case PSS_PAGE_MOVES:
         SetGpuReg(REG_OFFSET_DISPCNT, GetGpuReg(REG_OFFSET_DISPCNT) | DISPCNT_WIN1_ON);
         break;
