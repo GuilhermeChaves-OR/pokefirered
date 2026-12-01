@@ -1682,23 +1682,23 @@ static void PokeSum_ShowSpritesBeforePageFlip(void)
         ShowOrHideExpBarObjs(FALSE);
         break;
     case PSS_PAGE_SKILLS:
-    case PSS_PAGE_IVS:
     case PSS_PAGE_EVS:
         break;
-    case PSS_PAGE_MOVES:
-        if (sMonSummaryScreen->pageFlipDirection == 0)
+    case PSS_PAGE_IVS:
+        if (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS && sMonSummaryScreen->pageFlipDirection == 0)
         {
             ShowOrHideHpBarObjs(FALSE);
             ShowOrHideExpBarObjs(FALSE);
         }
-        else
+        break;
+    case PSS_PAGE_MOVES:
+        if (sMonSummaryScreen->pageFlipDirection == 1)
         {
             ShoworHideMoveSelectionCursor(FALSE);
             HideShowPokerusIcon(FALSE);
             PokeSum_ShowOrHideMonIconSprite(FALSE);
             HideShowShinyStar(FALSE);
         }
-
         break;
     case PSS_PAGE_MOVES_INFO:
         PokeSum_ShowOrHideMonPicSprite(FALSE);
