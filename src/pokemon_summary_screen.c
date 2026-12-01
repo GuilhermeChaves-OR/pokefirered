@@ -2505,7 +2505,10 @@ static void PokeSum_PrintRightPaneText(void)
 {
     // IV/EV pages use a clean canvas instead of the original Info/Skills artwork.
     if (sMonSummaryScreen->curPageIndex == PSS_PAGE_IVS || sMonSummaryScreen->curPageIndex == PSS_PAGE_EVS)
+    {
         FillBgTilemapBufferRect_Palette0(sMonSummaryScreen->skillsPageBgNum, 0, 0, 0, 30, 20);
+        CopyBgTilemapBufferToVram(sMonSummaryScreen->skillsPageBgNum);
+    }
 
     FillWindowPixelBuffer(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], 0);
 
