@@ -1698,9 +1698,13 @@ static void PokeSum_ShowSpritesBeforePageFlip(void)
         HideShowPokerusIcon(FALSE);
         HideShowShinyStar(FALSE);
         break;
-    case PSS_PAGE_EVS:
-        break;
     case PSS_PAGE_IVS:
+    case PSS_PAGE_EVS:
+        // Utility pages hide the EXP bar, but the destination still needs the
+        // normal status, Pokérus and shiny indicators when leaving these pages.
+        ShowOrHideStatusIcon(FALSE);
+        HideShowPokerusIcon(FALSE);
+        HideShowShinyStar(FALSE);
         break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
@@ -1875,9 +1879,10 @@ static void PokeSum_CopyNewBgTilemapBeforePageFlip_2(void)
         break;
     case PSS_PAGE_IVS:
     case PSS_PAGE_EVS:
-        // Both utility pages use the clean six-stat layout from the Skills artwork.
-        // Never expose the Info tilemap (No., NAME, TYPE, OT, IDNo., ITEM, Memo).
+        // Both sides of the utility-page flip must use the same six-stat artwork.
+        // This prevents the Info/Trainer labels from reappearing on the reverse BG.
         CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
+        CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_MOVES:
         if (sMonSummaryScreen->pageFlipDirection == 1)
@@ -2575,47 +2580,44 @@ static void PrintInfoPage(void)
 static void PrintSkillsPage(void)
 {
     u8 windowId = sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE];
-    u8 evTotalText[20];
-    u8 evValueText[5];
-    u16 totalEvs = 0;
-    enum PokemonSummaryStat stat;
 
-    if (sMonSummaryScreen->skillsDisplayMode != SUMMARY_SKILLS_STATS)
-    {
-        // The original skills-page artwork already supplies the six stat labels.
-        // IV/EV pages only add their numeric values to the existing right column.
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 14 + sMonSkillsPrinterXpos->curHpStr, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.curHpStrBuf);
-    }
-    else
-    {
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 14 + sMonSkillsPrinterXpos->curHpStr, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.curHpStrBuf);
-    }
-
-    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->atkStr, 22, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_ATK]);
-    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->defStr, 35, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_DEF]);
-    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->spAStr, 48, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPA]);
-    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->spDStr, 61, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPD]);
-    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->speStr, 74, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPE]);
+    // The right-pane window is cleared by PokeSum_PrintRightPaneText before
+    // this routine runs. Print the six values in the same rows as the Skills art.
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                 14 + sMonSkillsPrinterXpos->curHpStr, 4,
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 sMonSummaryScreen->summary.curHpStrBuf);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                 50 + sMonSkillsPrinterXpos->atkStr, 22,
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_ATK]);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                 50 + sMonSkillsPrinterXpos->defStr, 35,
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_DEF]);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                 50 + sMonSkillsPrinterXpos->spAStr, 48,
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPA]);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                 50 + sMonSkillsPrinterXpos->spDStr, 61,
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPD]);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                 50 + sMonSkillsPrinterXpos->speStr, 74,
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPE]);
 
     if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_STATS)
     {
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 15 + sMonSkillsPrinterXpos->expStr, 87, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.expPointsStrBuf);
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 15 + sMonSkillsPrinterXpos->toNextLevel, 100, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.expToNextLevelStrBuf);
-    }
-    else if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_EVS)
-    {
-        for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
-            totalEvs += GetMonData(&sMonSummaryScreen->currentMon, GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
-
-        {
-            static const u8 totalLabel[] = _("Total: ");
-            static const u8 totalSuffix[] = _("/510");
-            StringCopy(evTotalText, totalLabel);
-            ConvertIntToDecimalStringN(evValueText, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 3);
-            StringAppend(evTotalText, evValueText);
-            StringAppend(evTotalText, totalSuffix);
-        }
-        AddTextPrinterParameterized3(windowId, FONT_SMALL, 1, 91, sLevelNickTextColors[0], TEXT_SKIP_DRAW, evTotalText);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                     15 + sMonSkillsPrinterXpos->expStr, 87,
+                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                     sMonSummaryScreen->summary.expPointsStrBuf);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                     15 + sMonSkillsPrinterXpos->toNextLevel, 100,
+                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                     sMonSummaryScreen->summary.expToNextLevelStrBuf);
     }
 }
 
@@ -3024,10 +3026,10 @@ static void PokeSum_PrintAbilityNameAndDesc(void)
 
     FillWindowPixelBuffer(windowId, 0);
 
-    // The Skills/utility tilemap already contains the ABILITY heading.
-    // Draw only the ability value and description to avoid a doubled label.
+    // Keep the single ABILITY heading supplied by the Skills artwork clear of
+    // the value; 66 px is the original name column used by the stock layout.
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
-                                 52, 1, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.abilityNameStrBuf);
+                                 66, 1, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.abilityNameStrBuf);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  2, 15, sLevelNickTextColors[0], TEXT_SKIP_DRAW,
                                  sMonSummaryScreen->summary.abilityDescStrBuf);
