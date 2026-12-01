@@ -1872,7 +1872,14 @@ static void PokeSum_CopyNewBgTilemapBeforePageFlip_2(void)
         CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
         break;
     case PSS_PAGE_SKILLS:
-        if (sMonSummaryScreen->pageFlipDirection == 1)
+        if (sMonSummaryScreen->curPageIndex == PSS_PAGE_IVS && sMonSummaryScreen->pageFlipDirection == 1)
+        {
+            // Skills -> IVs: initialize both page layers with the six-stat artwork
+            // before the new page becomes visible.
+            CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
+            CopyToBgTilemapBuffer(sMonSummaryScreen->infoAndMovesPageBgNum, gSummaryScreen_PageSkills_Tilemap, 0, 0);
+        }
+        else if (sMonSummaryScreen->pageFlipDirection == 1)
             CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageMoves_Tilemap, 0, 0);
         else
             CopyToBgTilemapBuffer(sMonSummaryScreen->skillsPageBgNum, gSummaryScreen_PageInfo_Tilemap, 0, 0);
