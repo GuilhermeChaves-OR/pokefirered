@@ -2560,16 +2560,43 @@ static void PrintInfoPage(void)
 
 static void PrintSkillsPage(void)
 {
-    AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], FONT_NORMAL, 14 + sMonSkillsPrinterXpos->curHpStr, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.curHpStrBuf);
-    AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], FONT_NORMAL, 50 + sMonSkillsPrinterXpos->atkStr, 22, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_ATK]);
-    AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], FONT_NORMAL, 50 + sMonSkillsPrinterXpos->defStr, 35, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_DEF]);
-    AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], FONT_NORMAL, 50 + sMonSkillsPrinterXpos->spAStr, 48, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPA]);
-    AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], FONT_NORMAL, 50 + sMonSkillsPrinterXpos->spDStr, 61, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPD]);
-    AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], FONT_NORMAL, 50 + sMonSkillsPrinterXpos->speStr, 74, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPE]);
+    u8 windowId = sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE];
+
+    if (sMonSummaryScreen->skillsDisplayMode != SUMMARY_SKILLS_STATS)
+    {
+        static const u8 labelHp[] = _("HP");
+        static const u8 labelAttack[] = _("Attack");
+        static const u8 labelDefense[] = _("Defense");
+        static const u8 labelSpAttack[] = _("Sp. Atk");
+        static const u8 labelSpDefense[] = _("Sp. Def");
+        static const u8 labelSpeed[] = _("Speed");
+
+        // The IV and EV pages use text labels rather than the original
+        // stat-page artwork, so every value has an explicit stat name.
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelHp);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 22, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelAttack);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 35, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelDefense);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 48, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelSpAttack);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 61, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelSpDefense);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 74, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelSpeed);
+
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->curHpStr, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.curHpStrBuf);
+    }
+    else
+    {
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 14 + sMonSkillsPrinterXpos->curHpStr, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.curHpStrBuf);
+    }
+
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->atkStr, 22, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_ATK]);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->defStr, 35, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_DEF]);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->spAStr, 48, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPA]);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->spDStr, 61, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPD]);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->speStr, 74, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPE]);
+
     if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_STATS)
     {
-        AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], FONT_NORMAL, 15 + sMonSkillsPrinterXpos->expStr, 87, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.expPointsStrBuf);
-        AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], FONT_NORMAL, 15 + sMonSkillsPrinterXpos->toNextLevel, 100, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.expToNextLevelStrBuf);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 15 + sMonSkillsPrinterXpos->expStr, 87, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.expPointsStrBuf);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 15 + sMonSkillsPrinterXpos->toNextLevel, 100, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.expToNextLevelStrBuf);
     }
 }
 
@@ -2655,22 +2682,9 @@ static void PokeSum_PrintBottomPaneText(void)
         PokeSum_PrintExpPoints_NextLv();
         break;
     case PSS_PAGE_IVS:
-        break;
     case PSS_PAGE_EVS:
-    {
-        static const u8 totalEvLabel[] = _("Total EVs:");
-        u8 stat;
-        u16 totalEv = 0;
-        u8 totalEvStr[5];
-        for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
-            totalEv += GetMonData(&sMonSummaryScreen->currentMon, GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
-        ConvertIntToDecimalStringN(totalEvStr, totalEv, STR_CONV_MODE_LEFT_ALIGN, 4);
-        AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_TRAINER_MEMO], FONT_NORMAL,
-                                     2, 2, sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalEvLabel);
-        AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[POKESUM_WIN_TRAINER_MEMO], FONT_NORMAL,
-                                     74, 2, sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalEvStr);
+        // IV/EV pages intentionally leave the experience panel empty.
         break;
-    }
     case PSS_PAGE_MOVES_INFO:
         PokeSum_PrintSelectedMoveStats();
         break;
@@ -2981,15 +2995,20 @@ static void PokeSum_PrintAbilityDataOrMoveTypes(void)
 
 static void PokeSum_PrintAbilityNameAndDesc(void)
 {
-    FillWindowPixelBuffer(sMonSummaryScreen->windowIds[5], 0);
+    static const u8 abilityLabel[] = _("Ability:");
+    u8 windowId = sMonSummaryScreen->windowIds[5];
 
-    AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[5], FONT_NORMAL,
-                                 66, 1, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.abilityNameStrBuf);
+    FillWindowPixelBuffer(windowId, 0);
 
-    AddTextPrinterParameterized3(sMonSummaryScreen->windowIds[5], FONT_NORMAL,
+    // Keep the label and ability name on one baseline, with the description
+    // aligned below them inside the full-width ability panel.
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                 2, 1, sLevelNickTextColors[0], TEXT_SKIP_DRAW, abilityLabel);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                 52, 1, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.abilityNameStrBuf);
+    AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  2, 15, sLevelNickTextColors[0], TEXT_SKIP_DRAW,
                                  sMonSummaryScreen->summary.abilityDescStrBuf);
-
 }
 
 static void PokeSum_DrawMoveTypeIcons(void)
