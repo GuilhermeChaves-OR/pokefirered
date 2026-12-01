@@ -2580,7 +2580,7 @@ static void PrintSkillsPage(void)
         AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 61, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelSpDefense);
         AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 74, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelSpeed);
 
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 50 + sMonSkillsPrinterXpos->curHpStr, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.curHpStrBuf);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 14 + sMonSkillsPrinterXpos->curHpStr, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.curHpStrBuf);
     }
     else
     {
