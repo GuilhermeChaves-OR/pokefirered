@@ -2503,13 +2503,6 @@ static void PrintMonLevelNickOnWindow2(const u8 * str)
 
 static void PokeSum_PrintRightPaneText(void)
 {
-    // IV/EV pages use a clean canvas instead of the original Info/Skills artwork.
-    if (sMonSummaryScreen->curPageIndex == PSS_PAGE_IVS || sMonSummaryScreen->curPageIndex == PSS_PAGE_EVS)
-    {
-        FillBgTilemapBufferRect_Palette0(sMonSummaryScreen->skillsPageBgNum, 0, 0, 0, 30, 20);
-        CopyBgTilemapBufferToVram(sMonSummaryScreen->skillsPageBgNum);
-    }
-
     FillWindowPixelBuffer(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], 0);
 
     switch (sMonSummaryScreen->curPageIndex)
@@ -2575,22 +2568,8 @@ static void PrintSkillsPage(void)
 
     if (sMonSummaryScreen->skillsDisplayMode != SUMMARY_SKILLS_STATS)
     {
-        static const u8 labelHp[] = _("HP");
-        static const u8 labelAttack[] = _("Attack");
-        static const u8 labelDefense[] = _("Defense");
-        static const u8 labelSpAttack[] = _("Sp. Atk");
-        static const u8 labelSpDefense[] = _("Sp. Def");
-        static const u8 labelSpeed[] = _("Speed");
-
-        // The IV and EV pages use text labels rather than the original
-        // stat-page artwork, so every value has an explicit stat name.
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelHp);
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 22, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelAttack);
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 35, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelDefense);
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 48, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelSpAttack);
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 61, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelSpDefense);
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 2, 74, sLevelNickTextColors[0], TEXT_SKIP_DRAW, labelSpeed);
-
+        // The original skills-page artwork already supplies the six stat labels.
+        // IV/EV pages only add their numeric values to the existing right column.
         AddTextPrinterParameterized3(windowId, FONT_NORMAL, 14 + sMonSkillsPrinterXpos->curHpStr, 4, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.curHpStrBuf);
     }
     else
