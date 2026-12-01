@@ -2503,6 +2503,10 @@ static void PrintMonLevelNickOnWindow2(const u8 * str)
 
 static void PokeSum_PrintRightPaneText(void)
 {
+    // IV/EV pages use a clean canvas instead of the original Info/Skills artwork.
+    if (sMonSummaryScreen->curPageIndex == PSS_PAGE_IVS || sMonSummaryScreen->curPageIndex == PSS_PAGE_EVS)
+        FillBgTilemapBufferRect_Palette0(sMonSummaryScreen->skillsPageBgNum, 0, 0, 0, 30, 20);
+
     FillWindowPixelBuffer(sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE], 0);
 
     switch (sMonSummaryScreen->curPageIndex)
@@ -2561,6 +2565,10 @@ static void PrintInfoPage(void)
 static void PrintSkillsPage(void)
 {
     u8 windowId = sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE];
+    u8 evTotalText[20];
+    u8 evValueText[5];
+    u16 totalEvs = 0;
+    enum PokemonSummaryStat stat;
 
     if (sMonSummaryScreen->skillsDisplayMode != SUMMARY_SKILLS_STATS)
     {
@@ -2597,6 +2605,17 @@ static void PrintSkillsPage(void)
     {
         AddTextPrinterParameterized3(windowId, FONT_NORMAL, 15 + sMonSkillsPrinterXpos->expStr, 87, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.expPointsStrBuf);
         AddTextPrinterParameterized3(windowId, FONT_NORMAL, 15 + sMonSkillsPrinterXpos->toNextLevel, 100, sLevelNickTextColors[0], TEXT_SKIP_DRAW, sMonSummaryScreen->summary.expToNextLevelStrBuf);
+    }
+    else if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_EVS)
+    {
+        for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
+            totalEvs += GetMonData(&sMonSummaryScreen->currentMon, GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
+
+        StringCopy(evTotalText, _("Total: "));
+        ConvertIntToDecimalStringN(evValueText, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 3);
+        StringAppend(evTotalText, evValueText);
+        StringAppend(evTotalText, _("/510"));
+        AddTextPrinterParameterized3(windowId, FONT_SMALL, 1, 91, sLevelNickTextColors[0], TEXT_SKIP_DRAW, evTotalText);
     }
 }
 
@@ -2982,6 +3001,12 @@ static void PokeSum_PrintAbilityDataOrMoveTypes(void)
     case PSS_PAGE_SKILLS:
     case PSS_PAGE_IVS:
     case PSS_PAGE_EVS:
+        if (sMonSummaryScreen->curPageIndex == PSS_PAGE_IVS || sMonSummaryScreen->curPageIndex == PSS_PAGE_EVS)
+        {
+            // These utility pages do not need the status/Pokérus badges over the footer.
+            ShowOrHideStatusIcon(TRUE);
+            HideShowPokerusIcon(TRUE);
+        }
         PokeSum_PrintAbilityNameAndDesc();
         break;
     case PSS_PAGE_MOVES:
