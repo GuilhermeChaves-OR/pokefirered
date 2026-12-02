@@ -2726,8 +2726,6 @@ static void PokeSum_OpenIvEvScreen(void)
     HideShowPokerusIcon(TRUE);
     HideShowShinyStar(TRUE);
 
-    PokeSum_PrintPageName((sMonSummaryScreen->ivEvScreenMode == 0)
-                          ? _("Individual Values") : _("Effort Values"));
     PokeSum_PrintControlsString(_("L/R: IV/EV B:Back"));
     PokeSum_DrawIvEvScreen();
 
@@ -2810,6 +2808,10 @@ static void PokeSum_DrawIvEvScreen(void)
     u16 barMaxWidth = 104;
     u16 i;
     u16 rowY;
+
+    PokeSum_PrintPageName((sMonSummaryScreen->ivEvScreenMode == 0)
+                          ? _("Individual Values") : _("Effort Values"));
+    CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_PAGE_NAME], 2);
 
     FillWindowPixelBuffer(windowId, PIXEL_FILL(1));
 
