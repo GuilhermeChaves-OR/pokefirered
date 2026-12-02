@@ -8,12 +8,16 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       GAME_VERSION: FIRERED
       GAME_LANGUAGE: ENGLISH
       GAME_REVISION: 0
       MODERN: 0
-      COMPARE: 1
+      # Compare with the original ROM only on pushes to master.
+      # The modernization branch intentionally produces a different ROM.
+      COMPARE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && '1' || '0' }}
     steps:
       - name: Checkout
         uses: actions/checkout@master
