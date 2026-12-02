@@ -1138,19 +1138,32 @@ static void Task_InputHandler_Info(u8 taskId)
 
         if (sMonSummaryScreen->ivEvViewMode != 0)
         {
-            if (JOY_NEW(A_BUTTON))
+            if (JOY_NEW(DPAD_UP) || JOY_NEW(DPAD_DOWN))
             {
-                // Cycle directly between IVs and EVs without opening a submenu.
-                sMonSummaryScreen->ivEvViewMode =
-                    (sMonSummaryScreen->ivEvViewMode == 2) ? 3 : 2;
-                PlaySE(SE_SELECT);
-                PokeSum_RefreshIvEvOverlay();
+                if (sMonSummaryScreen->ivEvViewMode == 1)
+                {
+                    sMonSummaryScreen->ivEvMenuSelection ^= 1;
+                    PlaySE(SE_SELECT);
+                    PokeSum_RefreshIvEvOverlay();
+                }
+                return;
+            }
+            else if (JOY_NEW(A_BUTTON))
+            {
+                if (sMonSummaryScreen->ivEvViewMode == 1)
+                {
+                    sMonSummaryScreen->ivEvViewMode = sMonSummaryScreen->ivEvMenuSelection ? 3 : 2;
+                    PlaySE(SE_SELECT);
+                    PokeSum_RefreshIvEvOverlay();
+                }
                 return;
             }
             else if (JOY_NEW(B_BUTTON))
             {
-                // Return to the regular stats display on the same page.
-                sMonSummaryScreen->ivEvViewMode = 0;
+                if (sMonSummaryScreen->ivEvViewMode == 1)
+                    sMonSummaryScreen->ivEvViewMode = 0;
+                else
+                    sMonSummaryScreen->ivEvViewMode = 1;
                 PlaySE(SE_SELECT);
                 PokeSum_RefreshIvEvOverlay();
                 return;
@@ -1219,8 +1232,8 @@ static void Task_InputHandler_Info(u8 taskId)
                 }
                 else if (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS && !sMonSummaryScreen->isEgg)
                 {
-                    // Open the IV view immediately; A switches between IVs and EVs.
-                    sMonSummaryScreen->ivEvViewMode = 2;
+                    sMonSummaryScreen->ivEvViewMode = 1;
+                    sMonSummaryScreen->ivEvMenuSelection = 0;
                     PlaySE(SE_SELECT);
                     PokeSum_RefreshIvEvOverlay();
                 }
@@ -2584,32 +2597,67 @@ static void PrintInfoPage(void)
 static void PrintSkillsPage(void)
 {
     u8 windowId = sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE];
+    u8 nature = GetNature(&sMonSummaryScreen->currentMon);
+    const u8 *atkColor = sLevelNickTextColors[0];
+    const u8 *defColor = sLevelNickTextColors[0];
+    const u8 *spAColor = sLevelNickTextColors[0];
+    const u8 *spDColor = sLevelNickTextColors[0];
+    const u8 *speColor = sLevelNickTextColors[0];
 
-    // The right-pane window is cleared by PokeSum_PrintRightPaneText before
-    // this routine runs. Print the six values in the same rows as the Skills art.
+    // Use the familiar Pokémon convention: red for the raised stat and blue
+    // for the lowered stat. Neutral stats retain the original text color.
+    if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_STATS)
+    {
+        if (GetNatureStatModifier(nature, STAT_ATK) > 0)
+            atkColor = sLevelNickTextColors[2];
+        else if (GetNatureStatModifier(nature, STAT_ATK) < 0)
+            atkColor = sLevelNickTextColors[3];
+
+        if (GetNatureStatModifier(nature, STAT_DEF) > 0)
+            defColor = sLevelNickTextColors[2];
+        else if (GetNatureStatModifier(nature, STAT_DEF) < 0)
+            defColor = sLevelNickTextColors[3];
+
+        if (GetNatureStatModifier(nature, STAT_SPATK) > 0)
+            spAColor = sLevelNickTextColors[2];
+        else if (GetNatureStatModifier(nature, STAT_SPATK) < 0)
+            spAColor = sLevelNickTextColors[3];
+
+        if (GetNatureStatModifier(nature, STAT_SPDEF) > 0)
+            spDColor = sLevelNickTextColors[2];
+        else if (GetNatureStatModifier(nature, STAT_SPDEF) < 0)
+            spDColor = sLevelNickTextColors[3];
+
+        if (GetNatureStatModifier(nature, STAT_SPEED) > 0)
+            speColor = sLevelNickTextColors[2];
+        else if (GetNatureStatModifier(nature, STAT_SPEED) < 0)
+            speColor = sLevelNickTextColors[3];
+    }
+
+    // HP is never modified by Nature.
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  14 + sMonSkillsPrinterXpos->curHpStr, 4,
                                  sLevelNickTextColors[0], TEXT_SKIP_DRAW,
                                  sMonSummaryScreen->summary.curHpStrBuf);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->atkStr, 22,
-                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 atkColor, TEXT_SKIP_DRAW,
                                  sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_ATK]);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->defStr, 35,
-                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 defColor, TEXT_SKIP_DRAW,
                                  sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_DEF]);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->spAStr, 48,
-                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 spAColor, TEXT_SKIP_DRAW,
                                  sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPA]);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->spDStr, 61,
-                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 spDColor, TEXT_SKIP_DRAW,
                                  sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPD]);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->speStr, 74,
-                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                 speColor, TEXT_SKIP_DRAW,
                                  sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPE]);
 
     if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_STATS)
@@ -2627,9 +2675,15 @@ static void PrintSkillsPage(void)
 
 static void PokeSum_RefreshIvEvOverlay(void)
 {
-    static const u8 ivLabel[] = _("Individual Values");
-    static const u8 evLabel[] = _("Effort Values");
-    static const u8 switchControls[] = _("A: Next B: Stats");
+    static const u8 menuTitle[] = _("IVs / EVs");
+    static const u8 menuControls[] = _("A: Select B: Back");
+    static const u8 ivTitle[] = _("Individual Values");
+    static const u8 evTitle[] = _("Effort Values");
+    static const u8 backControls[] = _("B: Back");
+    static const u8 ivOption[] = _("> IVs");
+    static const u8 evOption[] = _("> EVs");
+    static const u8 plainIvOption[] = _("  IVs");
+    static const u8 plainEvOption[] = _("  EVs");
     static const u8 totalLabel[] = _("Total:");
     u8 windowId;
     u8 totalStr[5];
@@ -2646,36 +2700,38 @@ static void PokeSum_RefreshIvEvOverlay(void)
         PokeSum_PrintRightPaneText();
         PokeSum_PrintBottomPaneText();
     }
+    else if (sMonSummaryScreen->ivEvViewMode == 1)
+    {
+        PokeSum_PrintPageName(menuTitle);
+        PokeSum_PrintControlsString(menuControls);
+        FillWindowPixelBuffer(windowId, 0);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 4, 0,
+                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                     sMonSummaryScreen->ivEvMenuSelection == 0 ? ivOption : plainIvOption);
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 4, 14,
+                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                     sMonSummaryScreen->ivEvMenuSelection == 1 ? evOption : plainEvOption);
+        PutWindowTilemap(windowId);
+    }
     else
     {
-        sMonSummaryScreen->skillsDisplayMode =
-            (sMonSummaryScreen->ivEvViewMode == 2) ? SUMMARY_SKILLS_IVS : SUMMARY_SKILLS_EVS;
+        sMonSummaryScreen->skillsDisplayMode = (sMonSummaryScreen->ivEvViewMode == 2)
+                                             ? SUMMARY_SKILLS_IVS : SUMMARY_SKILLS_EVS;
         BufferMonSkills();
-
-        // Keep the original Skills page identity; IVs and EVs are alternate
-        // data views, not separate summary pages.
-        PokeSum_PrintPageHeaderText(PSS_PAGE_SKILLS);
-        PokeSum_PrintControlsString(switchControls);
+        PokeSum_PrintPageName((sMonSummaryScreen->ivEvViewMode == 2) ? ivTitle : evTitle);
+        PokeSum_PrintControlsString(backControls);
         PokeSum_PrintRightPaneText();
 
         FillWindowPixelBuffer(windowId, 0);
-        if (sMonSummaryScreen->ivEvViewMode == 2)
-        {
-            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 2,
-                                         sLevelNickTextColors[0], TEXT_SKIP_DRAW, ivLabel);
-        }
-        else
+        if (sMonSummaryScreen->ivEvViewMode == 3)
         {
             for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
                 totalEvs += GetMonData(&sMonSummaryScreen->currentMon,
                                        GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
             ConvertIntToDecimalStringN(totalStr, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 4);
-
-            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 0,
-                                         sLevelNickTextColors[0], TEXT_SKIP_DRAW, evLabel);
-            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 14,
+            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 2,
                                          sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalLabel);
-            AddTextPrinterParameterized3(windowId, FONT_SMALL, 48, 14,
+            AddTextPrinterParameterized3(windowId, FONT_SMALL, 48, 2,
                                          sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalStr);
         }
         PutWindowTilemap(windowId);
