@@ -4096,7 +4096,13 @@ BattleScript_SturdyEndures::
 	return
 
 BattleScript_LightningRodActivates::
+	jumpifbyte CMP_EQUAL, cMULTISTRING_CHOOSER, B_MSG_STAT_WONT_INCREASE, BattleScript_LightningRodNoStatBoost
 	call BattleScript_StatUp
+	return
+
+BattleScript_LightningRodNoStatBoost::
+	printfromtable gStatUpStringIds
+	waitmessage B_WAIT_TIME_LONG
 	return
 
 BattleScript_DampStopsExplosion::
