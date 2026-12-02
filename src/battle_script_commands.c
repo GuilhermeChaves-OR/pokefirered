@@ -5761,6 +5761,7 @@ static void Cmd_removeitem(void)
 
     usedHeldItem = &gBattleStruct->usedHeldItems[gActiveBattler];
     *usedHeldItem = gBattleMons[gActiveBattler].item;
+    gBattleStruct->pickupUsedHeldItemFlags |= gBitTable[gActiveBattler];
     gBattleMons[gActiveBattler].item = ITEM_NONE;
 
     BtlController_EmitSetMonData(BUFFER_A, REQUEST_HELDITEM_BATTLE, 0, sizeof(gBattleMons[gActiveBattler].item), &gBattleMons[gActiveBattler].item);
@@ -9338,6 +9339,8 @@ static void Cmd_switchoutabilities(void)
 {
     gActiveBattler = GetBattlerForBattleScript(gBattlescriptCurrInstr[1]);
 
+    gBattleStruct->pickupUsedHeldItemFlags &= ~gBitTable[gActiveBattler];
+
     switch (gBattleMons[gActiveBattler].ability)
     {
     case ABILITY_NATURAL_CURE:
@@ -9513,6 +9516,7 @@ static void Cmd_tryrecycleitem(void)
     {
         gLastUsedItem = *usedHeldItem;
         *usedHeldItem = ITEM_NONE;
+        gBattleStruct->pickupUsedHeldItemFlags &= ~gBitTable[gActiveBattler];
         gBattleMons[gActiveBattler].item = gLastUsedItem;
 
         BtlController_EmitSetMonData(BUFFER_A, REQUEST_HELDITEM_BATTLE, 0, sizeof(gBattleMons[gActiveBattler].item), &gBattleMons[gActiveBattler].item);
