@@ -738,7 +738,6 @@ enum
     ENDTURN_TAUNT,
     ENDTURN_YAWN,
     ENDTURN_ITEMS2,
-    ENDTURN_PICKUP,
     ENDTURN_BATTLER_COUNT
 };
 
@@ -1049,58 +1048,6 @@ u8 DoBattlerEndTurnEffects(void)
                 }
                 gBattleStruct->turnEffectsTracker++;
                 break;
-            case ENDTURN_PICKUP:
-            {
-                u8 i;
-                u8 candidateCount = 0;
-                u8 candidateBattlers[MAX_BATTLERS_COUNT];
-                u8 battlerPosition = GetBattlerPosition(gActiveBattler);
-
-                if (gBattleMons[gActiveBattler].ability == ABILITY_PICKUP
-                 && gBattleMons[gActiveBattler].item == ITEM_NONE
-                 && gBattleMons[gActiveBattler].hp != 0)
-                {
-                    for (i = 0; i < gBattlersCount; i++)
-                    {
-                        u8 position;
-
-                        if (i == gActiveBattler
-                         || (gAbsentBattlerFlags & gBitTable[i])
-                         || !(gBattleStruct->pickupUsedHeldItemFlags & gBitTable[i])
-                         || gBattleStruct->usedHeldItems[i] == ITEM_NONE)
-                            continue;
-
-                        position = GetBattlerPosition(i);
-                        if (position != (battlerPosition ^ BIT_SIDE)
-                         && position != (battlerPosition ^ BIT_FLANK))
-                            continue;
-
-                        candidateBattlers[candidateCount++] = i;
-                    }
-
-                    if (candidateCount != 0)
-                    {
-                        u8 itemBattler = candidateBattlers[Random() % candidateCount];
-                        u16 item = gBattleStruct->usedHeldItems[itemBattler];
-
-                        gBattleMons[gActiveBattler].item = item;
-                        gBattleStruct->usedHeldItems[itemBattler] = ITEM_NONE;
-                        gBattleStruct->pickupUsedHeldItemFlags &= ~gBitTable[itemBattler];
-                        gLastUsedItem = item;
-                        gLastUsedAbility = ABILITY_PICKUP;
-                        RecordAbilityBattle(gActiveBattler, ABILITY_PICKUP);
-                        gBattleScripting.battler = gActiveBattler;
-                        BtlController_EmitSetMonData(BUFFER_A, REQUEST_HELDITEM_BATTLE, 0,
-                                                     sizeof(gBattleMons[gActiveBattler].item),
-                                                     &gBattleMons[gActiveBattler].item);
-                        MarkBattlerForControllerExec(gActiveBattler);
-                        BattleScriptPushCursorAndCallback(BattleScript_PickupActivates);
-                        effect++;
-                    }
-                }
-                gBattleStruct->turnEffectsTracker++;
-                break;
-            }
             case ENDTURN_BATTLER_COUNT:  // done
                 gBattleStruct->turnEffectsTracker = 0;
                 gBattleStruct->turnEffectsBattlerId++;
@@ -1110,8 +1057,73 @@ u8 DoBattlerEndTurnEffects(void)
                 return effect;
         }
     }
+    // Pickup runs after every battler's end-turn item effects have finished.
     if (gBattleStruct->turnEffectsBattlerId >= gBattlersCount)
+    {
+        u8 i;
+
+        for (i = 0; i < gBattlersCount; i++)
+        {
+            u8 battler = gBattlerByTurnOrder[i];
+            u8 j;
+            u8 candidateCount = 0;
+            u8 candidateBattlers[MAX_BATTLERS_COUNT];
+            u8 battlerPosition;
+
+            if (gBattleStruct->pickupProcessedFlags & gBitTable[battler])
+                continue;
+            gBattleStruct->pickupProcessedFlags |= gBitTable[battler];
+            gActiveBattler = gBattlerAttacker = battler;
+
+            if ((gAbsentBattlerFlags & gBitTable[battler])
+             || gBattleMons[battler].ability != ABILITY_PICKUP
+             || gBattleMons[battler].item != ITEM_NONE
+             || gBattleMons[battler].hp == 0)
+                continue;
+
+            battlerPosition = GetBattlerPosition(battler);
+            for (j = 0; j < gBattlersCount; j++)
+            {
+                u8 position;
+
+                if (j == battler
+                 || (gAbsentBattlerFlags & gBitTable[j])
+                 || !(gBattleStruct->pickupUsedHeldItemFlags & gBitTable[j])
+                 || gBattleStruct->usedHeldItems[j] == ITEM_NONE)
+                    continue;
+
+                position = GetBattlerPosition(j);
+                if (position != (battlerPosition ^ BIT_SIDE)
+                 && position != (battlerPosition ^ BIT_FLANK))
+                    continue;
+
+                candidateBattlers[candidateCount++] = j;
+            }
+
+            if (candidateCount != 0)
+            {
+                u8 itemBattler = candidateBattlers[Random() % candidateCount];
+                u16 item = gBattleStruct->usedHeldItems[itemBattler];
+
+                gBattleMons[battler].item = item;
+                gBattleStruct->usedHeldItems[itemBattler] = ITEM_NONE;
+                gBattleStruct->pickupUsedHeldItemFlags &= ~gBitTable[itemBattler];
+                gLastUsedItem = item;
+                gLastUsedAbility = ABILITY_PICKUP;
+                RecordAbilityBattle(battler, ABILITY_PICKUP);
+                gBattleScripting.battler = battler;
+                BtlController_EmitSetMonData(BUFFER_A, REQUEST_HELDITEM_BATTLE, 0,
+                                             sizeof(gBattleMons[battler].item),
+                                             &gBattleMons[battler].item);
+                MarkBattlerForControllerExec(battler);
+                BattleScriptPushCursorAndCallback(BattleScript_PickupActivates);
+                return 1;
+            }
+        }
+
         gBattleStruct->pickupUsedHeldItemFlags = 0;
+        gBattleStruct->pickupProcessedFlags = 0;
+    }
     gHitMarker &= ~(HITMARKER_GRUDGE | HITMARKER_SKIP_DMG_TRACK);
     return 0;
 }
