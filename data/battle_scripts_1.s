@@ -4011,6 +4011,12 @@ BattleScript_ShedSkinActivates::
 	updatestatusicon BS_ATTACKER
 	end3
 
+BattleScript_PickupActivates::
+	pause B_WAIT_TIME_SHORT
+	printstring STRINGID_PKMNPICKEDUPITEM
+	waitmessage B_WAIT_TIME_LONG
+	end3
+
 BattleScript_WeatherFormChanges::
 	setbyte sBATTLER, 0
 BattleScript_WeatherFormChangesLoop::
