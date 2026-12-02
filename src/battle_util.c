@@ -1659,6 +1659,38 @@ static bool8 MoveHasFlinchEffect(u16 move)
     }
 }
 
+bool8 TryStenchFlinch(void)
+{
+    u8 holdEffect;
+
+    if (gBattleMons[gBattlerAttacker].ability != ABILITY_STENCH)
+        return FALSE;
+
+    if (gBattleMons[gBattlerAttacker].item == ITEM_ENIGMA_BERRY)
+        holdEffect = gEnigmaBerries[gBattlerAttacker].holdEffect;
+    else
+        holdEffect = ItemId_GetHoldEffect(gBattleMons[gBattlerAttacker].item);
+
+    if (gBattleMons[gBattlerTarget].hp == 0
+     || GetBattlerSide(gBattlerAttacker) == GetBattlerSide(gBattlerTarget)
+     || (gBattleMons[gBattlerTarget].status2 & STATUS2_SUBSTITUTE)
+     || (gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
+     || !TARGET_TURN_DAMAGED
+     || holdEffect == HOLD_EFFECT_FLINCH
+     || MoveHasFlinchEffect(gCurrentMove)
+     || (gHitMarker & HITMARKER_UNABLE_TO_USE_MOVE)
+     || (Random() % 10) != 0)
+        return FALSE;
+
+    gLastUsedAbility = ABILITY_STENCH;
+    RecordAbilityBattle(gBattlerAttacker, ABILITY_STENCH);
+    gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_FLINCH;
+    BattleScriptPushCursor();
+    gBattlescriptCurrInstr = BattleScript_ApplySecondaryEffect;
+    gHitMarker |= HITMARKER_STATUS_ABILITY_EFFECT;
+    return TRUE;
+}
+
 u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveArg)
 {
     u8 effect = 0;
@@ -2233,33 +2265,12 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                 gHitMarker |= HITMARKER_STATUS_ABILITY_EFFECT;
                 effect++;
             }
-            else if (gBattleMons[battler].ability == ABILITY_STENCH)
+            else if (special == 0
+                  && (gBattleMoves[gCurrentMove].effect != EFFECT_MULTI_HIT)
+                  && (gBattleMoves[gCurrentMove].effect != EFFECT_TRIPLE_KICK)
+                  && TryStenchFlinch())
             {
-                u8 holdEffect;
-
-                if (gBattleMons[battler].item == ITEM_ENIGMA_BERRY)
-                    holdEffect = gEnigmaBerries[battler].holdEffect;
-                else
-                    holdEffect = ItemId_GetHoldEffect(gBattleMons[battler].item);
-
-                if (gBattleMons[gBattlerTarget].hp != 0
-                 && GetBattlerSide(battler) != GetBattlerSide(gBattlerTarget)
-                 && !(gBattleMons[gBattlerTarget].status2 & STATUS2_SUBSTITUTE)
-                 && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
-                 && TARGET_TURN_DAMAGED
-                 && holdEffect != HOLD_EFFECT_FLINCH
-                 && !MoveHasFlinchEffect(gCurrentMove)
-                 && !(gHitMarker & HITMARKER_UNABLE_TO_USE_MOVE)
-                 && (Random() % 10) == 0)
-                {
-                    gLastUsedAbility = ABILITY_STENCH;
-                    RecordAbilityBattle(battler, ABILITY_STENCH);
-                    gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_FLINCH;
-                    BattleScriptPushCursor();
-                    gBattlescriptCurrInstr = BattleScript_ApplySecondaryEffect;
-                    gHitMarker |= HITMARKER_STATUS_ABILITY_EFFECT;
-                    effect++;
-                }
+                effect++;
             }
             break;
         case ABILITYEFFECT_INTIMIDATE1: // 9
