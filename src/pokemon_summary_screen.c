@@ -361,6 +361,8 @@ static const u32 sTextMovesPalette[] = INCBIN_U32("graphics/summary_screen/text_
 static const u16 sMoveSelectionCursorPals[] = INCBIN_U16("graphics/summary_screen/move_selection_cursor.gbapal");
 static const u32 sMoveSelectionCursorTiles_Left[] = INCBIN_U32("graphics/summary_screen/move_selection_cursor_left.4bpp.lz");
 static const u32 sMoveSelectionCursorTiles_Right[] = INCBIN_U32("graphics/summary_screen/move_selection_cursor_right.4bpp.lz");
+static const u16 sMoveCategoryIconPal[] = INCBIN_U16("graphics/summary_screen/split_icons_summary.gbapal");
+static const u8 sMoveCategoryIconGfx[] = INCBIN_U8("graphics/summary_screen/split_icons_summary.4bpp");
 
 static const struct OamData sMoveSelectionCursorOamData =
 {
@@ -893,7 +895,7 @@ static const struct WindowTemplate sWindowTemplates_Moves[] =
         .tilemapTop = 2,
         .width = 5,
         .height = 18,
-        .paletteNum = 6,
+        .paletteNum = 10,
         .baseBlock = 0x0178
     },
     [POKESUM_WIN_MOVES_6 - 3] = {
@@ -3165,18 +3167,11 @@ static void PokeSum_PrintAbilityNameAndDesc(void)
 
 static void PokeSum_DrawMoveCategoryIcons(void)
 {
-    // Use the summary screen's normal text renderer for category markers.
-    // Unlike hand-drawn pixel rectangles, these glyphs use the window's
-    // established text palette and are copied through the regular window path.
-    static const u8 sMoveCategoryLabels[][2] =
-    {
-        {'F', EOS}, // Physical
-        {'E', EOS}, // Special
-        {'S', EOS}, // Status
-    };
     u8 i;
     u8 windowId = sMonSummaryScreen->windowIds[5];
 
+    // Dedicated 16x16 category artwork, with its own window palette.
+    LoadPalette(sMoveCategoryIconPal, 10 * 16, 0x20);
     FillWindowPixelBuffer(windowId, 0);
 
     for (i = 0; i < 4; i++)
@@ -3190,11 +3185,8 @@ static void PokeSum_DrawMoveCategoryIcons(void)
         if (category > MOVE_CATEGORY_STATUS)
             category = MOVE_CATEGORY_STATUS;
 
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL,
-                                     3, GetMoveNamePrinterYpos(i) + 2,
-                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
-                                     sMoveCategoryLabels[category]);
-        BlitMenuInfoIcon(windowId, sMonSummaryScreen->moveTypes[i] + 1, 14, GetMoveNamePrinterYpos(i));
+        BlitBitmapToWindow(windowId, sMoveCategoryIconGfx + 0x80 * category,
+                           0, GetMoveNamePrinterYpos(i), 16, 16);
     }
 
     if (sMonSummaryScreen->mode == PSS_MODE_SELECT_MOVE && sMonSummaryScreen->moveIds[4] != MOVE_NONE)
@@ -3204,12 +3196,12 @@ static void PokeSum_DrawMoveCategoryIcons(void)
         if (category > MOVE_CATEGORY_STATUS)
             category = MOVE_CATEGORY_STATUS;
 
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL,
-                                     3, GetMoveNamePrinterYpos(4) + 2,
-                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
-                                     sMoveCategoryLabels[category]);
-        BlitMenuInfoIcon(windowId, sMonSummaryScreen->moveTypes[4] + 1, 14, GetMoveNamePrinterYpos(4));
+        BlitBitmapToWindow(windowId, sMoveCategoryIconGfx + 0x80 * category,
+                           0, GetMoveNamePrinterYpos(4), 16, 16);
     }
+
+    PutWindowTilemap(windowId);
+    CopyWindowToVram(windowId, 3);
 }
 
 static void PokeSum_PrintPageHeaderText(u8 curPageIndex)
