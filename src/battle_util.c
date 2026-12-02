@@ -1088,6 +1088,7 @@ u8 DoBattlerEndTurnEffects(void)
 
                 if (j == battler
                  || (gAbsentBattlerFlags & gBitTable[j])
+                 || gBattleMons[j].hp == 0
                  || !(gBattleStruct->pickupUsedHeldItemFlags & gBitTable[j])
                  || gBattleStruct->usedHeldItems[j] == ITEM_NONE)
                     continue;
