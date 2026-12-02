@@ -2726,7 +2726,10 @@ static void PokeSum_OpenIvEvScreen(void)
     HideShowPokerusIcon(TRUE);
     HideShowShinyStar(TRUE);
 
-    PokeSum_PrintControlsString(_("L/R: IV/EV B:Back"));
+    {
+        static const u8 sControlsText[] = _("L/R: IV/EV B:Back");
+        PokeSum_PrintControlsString(sControlsText);
+    }
     PokeSum_DrawIvEvScreen();
 
     CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_PAGE_NAME], 2);
@@ -2778,23 +2781,28 @@ static void PokeSum_CloseIvEvScreen(void)
 
 static void PokeSum_DrawIvEvScreen(void)
 {
+    static const u8 sStatNameHp[] = _("HP");
+    static const u8 sStatNameAttack[] = _("Attack");
+    static const u8 sStatNameDefense[] = _("Defense");
+    static const u8 sStatNameSpAttack[] = _("Sp. Atk");
+    static const u8 sStatNameSpDefense[] = _("Sp. Def");
+    static const u8 sStatNameSpeed[] = _("Speed");
     static const u8 *const sStatNames[SUMMARY_STAT_COUNT] =
     {
-        _("HP"),
-        _("Attack"),
-        _("Defense"),
-        _("Sp. Atk"),
-        _("Sp. Def"),
-        _("Speed")
+        sStatNameHp, sStatNameAttack, sStatNameDefense,
+        sStatNameSpAttack, sStatNameSpDefense, sStatNameSpeed
     };
     static const u8 sIvSuffix[] = _("/31");
     static const u8 sEvSuffix[] = _("/255");
+    static const u8 sEvTotalSuffix[] = _("/510");
     static const u8 sTotalLabel[] = _("TOTAL EVs");
     static const u8 sRemainingLabel[] = _("REMAINING");
     static const u8 sIvRangeLabel[] = _("Maximum IV: 31");
     static const u8 sColumnStat[] = _("STAT");
     static const u8 sColumnValue[] = _("VALUE");
     static const u8 sColumnBar[] = _("DISTRIBUTION");
+    static const u8 sPageTitleIv[] = _("Individual Values");
+    static const u8 sPageTitleEv[] = _("Effort Values");
     u8 windowId = sMonSummaryScreen->windowIds[3];
     u8 valueStr[12];
     u8 totalStr[12];
@@ -2810,7 +2818,7 @@ static void PokeSum_DrawIvEvScreen(void)
     u16 rowY;
 
     PokeSum_PrintPageName((sMonSummaryScreen->ivEvScreenMode == 0)
-                          ? _("Individual Values") : _("Effort Values"));
+                          ? sPageTitleIv : sPageTitleEv);
     CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_PAGE_NAME], 2);
 
     FillWindowPixelBuffer(windowId, PIXEL_FILL(1));
@@ -2856,7 +2864,7 @@ static void PokeSum_DrawIvEvScreen(void)
     {
         remainingEvs = (totalEvs < 510) ? 510 - totalEvs : 0;
         ConvertIntToDecimalStringN(totalStr, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 3);
-        StringAppend(totalStr, _("/510"));
+        StringAppend(totalStr, sEvTotalSuffix);
         ConvertIntToDecimalStringN(remainingStr, remainingEvs, STR_CONV_MODE_LEFT_ALIGN, 3);
 
         AddTextPrinterParameterized3(windowId, FONT_SMALL, 8, 105,
