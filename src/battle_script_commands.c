@@ -2796,7 +2796,7 @@ static void Cmd_seteffectwithchance(void)
         gBattleCommunication[MOVE_EFFECT_BYTE] &= ~MOVE_EFFECT_CERTAIN;
         SetMoveEffect(FALSE, MOVE_EFFECT_CERTAIN);
     }
-    else if (Random() % 100 <= percentChance
+    else if (Random() % 100 < percentChance
              && gBattleCommunication[MOVE_EFFECT_BYTE]
              && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
     {
@@ -6828,7 +6828,32 @@ static u8 ChangeStatBuffs(s8 statValue, u8 statId, u8 flags, const u8 *BS_ptr)
 static void Cmd_statbuffchange(void)
 {
     const u8 *jumpPtr = T1_READ_PTR(gBattlescriptCurrInstr + 2);
-    if (ChangeStatBuffs(gBattleScripting.statChanger & 0xF0, GET_STAT_BUFF_ID(gBattleScripting.statChanger), gBattlescriptCurrInstr[1], jumpPtr) == STAT_CHANGE_WORKED)
+    u8 result = ChangeStatBuffs(gBattleScripting.statChanger & 0xF0, GET_STAT_BUFF_ID(gBattleScripting.statChanger), gBattlescriptCurrInstr[1], jumpPtr);
+
+    // Howl raises the Attack of the user and its partner in double battles.
+    if (gCurrentMove == MOVE_HOWL && (gBattlescriptCurrInstr[1] & MOVE_EFFECT_AFFECTS_USER))
+    {
+        u8 partner = GetBattlerAtPosition(GetBattlerPosition(gBattlerAttacker) ^ BIT_FLANK);
+
+        gBattleScripting.statAnimPlayed = (result == STAT_CHANGE_WORKED);
+        gBattlerTarget = gBattlerAttacker;
+
+        if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
+            && !(gAbsentBattlerFlags & gBitTable[partner])
+            && gBattleMons[partner].hp != 0
+            && gBattleMons[partner].statStages[STAT_ATK] < MAX_STAT_STAGE)
+        {
+            gBattleMons[partner].statStages[STAT_ATK]++;
+            gBattlerTarget = partner;
+            gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_DEFENDER_STAT_ROSE;
+        }
+
+        if (result == STAT_CHANGE_WORKED)
+            gBattlescriptCurrInstr += 6;
+        return;
+    }
+
+    if (result == STAT_CHANGE_WORKED)
         gBattlescriptCurrInstr += 6;
 }
 
