@@ -1138,32 +1138,19 @@ static void Task_InputHandler_Info(u8 taskId)
 
         if (sMonSummaryScreen->ivEvViewMode != 0)
         {
-            if (JOY_NEW(DPAD_UP) || JOY_NEW(DPAD_DOWN))
+            if (JOY_NEW(A_BUTTON))
             {
-                if (sMonSummaryScreen->ivEvViewMode == 1)
-                {
-                    sMonSummaryScreen->ivEvMenuSelection ^= 1;
-                    PlaySE(SE_SELECT);
-                    PokeSum_RefreshIvEvOverlay();
-                }
-                return;
-            }
-            else if (JOY_NEW(A_BUTTON))
-            {
-                if (sMonSummaryScreen->ivEvViewMode == 1)
-                {
-                    sMonSummaryScreen->ivEvViewMode = sMonSummaryScreen->ivEvMenuSelection ? 3 : 2;
-                    PlaySE(SE_SELECT);
-                    PokeSum_RefreshIvEvOverlay();
-                }
+                // Cycle directly between IVs and EVs without opening a submenu.
+                sMonSummaryScreen->ivEvViewMode =
+                    (sMonSummaryScreen->ivEvViewMode == 2) ? 3 : 2;
+                PlaySE(SE_SELECT);
+                PokeSum_RefreshIvEvOverlay();
                 return;
             }
             else if (JOY_NEW(B_BUTTON))
             {
-                if (sMonSummaryScreen->ivEvViewMode == 1)
-                    sMonSummaryScreen->ivEvViewMode = 0;
-                else
-                    sMonSummaryScreen->ivEvViewMode = 1;
+                // Return to the regular stats display on the same page.
+                sMonSummaryScreen->ivEvViewMode = 0;
                 PlaySE(SE_SELECT);
                 PokeSum_RefreshIvEvOverlay();
                 return;
@@ -1232,8 +1219,8 @@ static void Task_InputHandler_Info(u8 taskId)
                 }
                 else if (sMonSummaryScreen->curPageIndex == PSS_PAGE_SKILLS && !sMonSummaryScreen->isEgg)
                 {
-                    sMonSummaryScreen->ivEvViewMode = 1;
-                    sMonSummaryScreen->ivEvMenuSelection = 0;
+                    // Open the IV view immediately; A switches between IVs and EVs.
+                    sMonSummaryScreen->ivEvViewMode = 2;
                     PlaySE(SE_SELECT);
                     PokeSum_RefreshIvEvOverlay();
                 }
@@ -2640,15 +2627,9 @@ static void PrintSkillsPage(void)
 
 static void PokeSum_RefreshIvEvOverlay(void)
 {
-    static const u8 menuTitle[] = _("IVs / EVs");
-    static const u8 menuControls[] = _("A: Select B: Back");
-    static const u8 ivTitle[] = _("Individual Values");
-    static const u8 evTitle[] = _("Effort Values");
-    static const u8 backControls[] = _("B: Back");
-    static const u8 ivOption[] = _("> IVs");
-    static const u8 evOption[] = _("> EVs");
-    static const u8 plainIvOption[] = _("  IVs");
-    static const u8 plainEvOption[] = _("  EVs");
+    static const u8 ivLabel[] = _("Individual Values");
+    static const u8 evLabel[] = _("Effort Values");
+    static const u8 switchControls[] = _("A: Next B: Stats");
     static const u8 totalLabel[] = _("Total:");
     u8 windowId;
     u8 totalStr[5];
@@ -2665,38 +2646,36 @@ static void PokeSum_RefreshIvEvOverlay(void)
         PokeSum_PrintRightPaneText();
         PokeSum_PrintBottomPaneText();
     }
-    else if (sMonSummaryScreen->ivEvViewMode == 1)
-    {
-        PokeSum_PrintPageName(menuTitle);
-        PokeSum_PrintControlsString(menuControls);
-        FillWindowPixelBuffer(windowId, 0);
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 4, 0,
-                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
-                                     sMonSummaryScreen->ivEvMenuSelection == 0 ? ivOption : plainIvOption);
-        AddTextPrinterParameterized3(windowId, FONT_NORMAL, 4, 14,
-                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
-                                     sMonSummaryScreen->ivEvMenuSelection == 1 ? evOption : plainEvOption);
-        PutWindowTilemap(windowId);
-    }
     else
     {
-        sMonSummaryScreen->skillsDisplayMode = (sMonSummaryScreen->ivEvViewMode == 2)
-                                             ? SUMMARY_SKILLS_IVS : SUMMARY_SKILLS_EVS;
+        sMonSummaryScreen->skillsDisplayMode =
+            (sMonSummaryScreen->ivEvViewMode == 2) ? SUMMARY_SKILLS_IVS : SUMMARY_SKILLS_EVS;
         BufferMonSkills();
-        PokeSum_PrintPageName((sMonSummaryScreen->ivEvViewMode == 2) ? ivTitle : evTitle);
-        PokeSum_PrintControlsString(backControls);
+
+        // Keep the original Skills page identity; IVs and EVs are alternate
+        // data views, not separate summary pages.
+        PokeSum_PrintPageHeaderText(PSS_PAGE_SKILLS);
+        PokeSum_PrintControlsString(switchControls);
         PokeSum_PrintRightPaneText();
 
         FillWindowPixelBuffer(windowId, 0);
-        if (sMonSummaryScreen->ivEvViewMode == 3)
+        if (sMonSummaryScreen->ivEvViewMode == 2)
+        {
+            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 2,
+                                         sLevelNickTextColors[0], TEXT_SKIP_DRAW, ivLabel);
+        }
+        else
         {
             for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
                 totalEvs += GetMonData(&sMonSummaryScreen->currentMon,
                                        GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
             ConvertIntToDecimalStringN(totalStr, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 4);
-            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 2,
+
+            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 0,
+                                         sLevelNickTextColors[0], TEXT_SKIP_DRAW, evLabel);
+            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 14,
                                          sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalLabel);
-            AddTextPrinterParameterized3(windowId, FONT_SMALL, 48, 2,
+            AddTextPrinterParameterized3(windowId, FONT_SMALL, 48, 14,
                                          sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalStr);
         }
         PutWindowTilemap(windowId);
