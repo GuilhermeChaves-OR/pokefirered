@@ -2,6 +2,7 @@
 #include "gflib.h"
 #include "data.h"
 #include "battle.h"
+#include "pokemon.h"
 #include "constants/items.h"
 #include "mail_data.h"
 #include "pokemon_storage_system.h"
