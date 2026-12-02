@@ -1212,6 +1212,11 @@ static void Cmd_damagecalc(void)
     gBattleMoveDamage = CalculateBaseDamage(&gBattleMons[gBattlerAttacker], &gBattleMons[gBattlerTarget], gCurrentMove,
                                             sideStatus, gDynamicBasePower,
                                             gBattleStruct->dynamicMoveType, gBattlerAttacker, gBattlerTarget);
+    // Knock Off gains 50% damage when the target holds an item that can be removed.
+    if (gCurrentMove == MOVE_KNOCK_OFF
+     && gBattleMons[gBattlerTarget].item != ITEM_NONE
+     && gBattleMons[gBattlerTarget].ability != ABILITY_STICKY_HOLD)
+        gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
     gBattleMoveDamage = gBattleMoveDamage * gCritMultiplier * gBattleScripting.dmgMultiplier;
 
     if (gStatuses3[gBattlerAttacker] & STATUS3_CHARGED_UP && gBattleMoves[gCurrentMove].type == TYPE_ELECTRIC)
@@ -1228,6 +1233,11 @@ void AI_CalcDmg(u8 attacker, u8 defender)
     gBattleMoveDamage = CalculateBaseDamage(&gBattleMons[attacker], &gBattleMons[defender], gCurrentMove,
                                             sideStatus, gDynamicBasePower,
                                             gBattleStruct->dynamicMoveType, attacker, defender);
+    // Keep the AI damage estimate consistent with Knock Off's item-based damage bonus.
+    if (gCurrentMove == MOVE_KNOCK_OFF
+     && gBattleMons[defender].item != ITEM_NONE
+     && gBattleMons[defender].ability != ABILITY_STICKY_HOLD)
+        gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
     gDynamicBasePower = 0;
     gBattleMoveDamage = gBattleMoveDamage * gCritMultiplier * gBattleScripting.dmgMultiplier;
 
