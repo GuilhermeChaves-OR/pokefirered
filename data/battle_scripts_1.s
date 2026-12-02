@@ -515,8 +515,9 @@ BattleScript_HowlAfterUser::
 	jumpifbyte CMP_EQUAL, sSTAT_ANIM_PLAYED, FALSE, BattleScript_HowlPartnerAnim
 	setgraphicalstatchangevalues
 	playanimation BS_ATTACKER, B_ANIM_STATS_CHANGE, sB_ANIM_ARG1
+	jumpifbytenotequal gBattlerTarget, gBattlerAttacker, BattleScript_HowlPartnerAnim
+	goto BattleScript_HowlPrintString
 BattleScript_HowlPartnerAnim::
-	jumpifbyte CMP_EQUAL, gBattlerTarget, gBattlerAttacker, BattleScript_HowlPrintString
 	playstatchangeanimation BS_TARGET, BIT_ATK, 0
 BattleScript_HowlPrintString::
 	printfromtable gStatUpStringIds
