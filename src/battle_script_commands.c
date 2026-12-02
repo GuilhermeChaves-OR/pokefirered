@@ -1586,7 +1586,7 @@ static void Unused_ApplyRandomDmgMultiplier(void)
     ApplyRandomDmgMultiplier();
 }
 
-static bool8 TrySturdyEndure(bool8 checkFalseSwipe)
+static bool8 TrySturdyEndure(void)
 {
     if (gBattleMons[gBattlerTarget].ability != ABILITY_STURDY
      || gBattleMons[gBattlerTarget].hp != gBattleMons[gBattlerTarget].maxHP
@@ -1611,7 +1611,7 @@ static void Cmd_adjustnormaldamage(void)
 
     ApplyRandomDmgMultiplier();
 
-    if (TrySturdyEndure(TRUE))
+    if (TrySturdyEndure())
         return;
 
     if (gBattleMons[gBattlerTarget].item == ITEM_ENIGMA_BERRY)
@@ -1657,7 +1657,7 @@ static void Cmd_adjustnormaldamage2(void)
 
     ApplyRandomDmgMultiplier();
 
-    if (TrySturdyEndure(FALSE))
+    if (TrySturdyEndure())
         return;
 
     if (gBattleMons[gBattlerTarget].item == ITEM_ENIGMA_BERRY)
