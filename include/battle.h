@@ -455,7 +455,8 @@ struct BattleStruct
     u8 field_DA; // battle tower related
     u8 turnSideTracker;
     u8 pickupUsedHeldItemFlags;
-    u8 fillerDD[0xDF-0xDD];
+    u8 pickupProcessedFlags;
+    u8 fillerDE;
     u8 givenExpMons;
     u8 lastTakenMoveFrom[MAX_BATTLERS_COUNT * MAX_BATTLERS_COUNT * 2];
     u16 castformPalette[MAX_BATTLERS_COUNT][16];
