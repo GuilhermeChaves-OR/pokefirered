@@ -2123,6 +2123,7 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                  && (gBattleMoves[move].flags & FLAG_MAKES_CONTACT)
                  && TARGET_TURN_DAMAGED_OR_SUBSTITUTE
                  && gBattleMons[gBattlerTarget].hp != 0
+                 && !(gBattleMons[gBattlerAttacker].status2 & STATUS2_SUBSTITUTE)
                  && (Random() % 10) < 3
                  && gBattleMons[gBattlerAttacker].ability != ABILITY_OBLIVIOUS
                  && GetGenderFromSpeciesAndPersonality(speciesAtk, pidAtk) != GetGenderFromSpeciesAndPersonality(speciesDef, pidDef)
