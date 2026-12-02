@@ -1157,6 +1157,22 @@ static bool8 TryProduceOrHatchEgg(struct DayCare *daycare)
     if (++daycare->stepCounter == 255)
     {
         u32 steps;
+        u8 hatchStepReduction = 1;
+
+        // Gen IX: Flame Body and Magma Armor halve the remaining egg cycles.
+        for (i = 0; i < gPlayerPartyCount; i++)
+        {
+            if (GetMonData(&gPlayerParty[i], MON_DATA_IS_EGG)
+             || GetMonData(&gPlayerParty[i], MON_DATA_SANITY_IS_BAD_EGG))
+                continue;
+
+            if (GetMonAbility(&gPlayerParty[i]) == ABILITY_FLAME_BODY
+             || GetMonAbility(&gPlayerParty[i]) == ABILITY_MAGMA_ARMOR)
+            {
+                hatchStepReduction = 2;
+                break;
+            }
+        }
 
         for (i = 0; i < gPlayerPartyCount; i++)
         {
@@ -1168,7 +1184,10 @@ static bool8 TryProduceOrHatchEgg(struct DayCare *daycare)
             steps = GetMonData(&gPlayerParty[i], MON_DATA_FRIENDSHIP);
             if (steps != 0)
             {
-                steps -= 1;
+                if (steps > hatchStepReduction)
+                    steps -= hatchStepReduction;
+                else
+                    steps = 0;
                 SetMonData(&gPlayerParty[i], MON_DATA_FRIENDSHIP, &steps);
             }
             else // hatch the egg
