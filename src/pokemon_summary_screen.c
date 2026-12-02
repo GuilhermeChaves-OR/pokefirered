@@ -2682,11 +2682,7 @@ static void PokeSum_RefreshIvEvOverlay(void)
     static const u8 ivTitle[] = _("Individual Values");
     static const u8 evTitle[] = _("Effort Values");
     static const u8 cycleControls[] = _("A: Next  B: Stats");
-    static const u8 totalLabel[] = _("Total:");
     u8 windowId;
-    u8 totalStr[5];
-    u16 totalEvs = 0;
-    enum PokemonSummaryStat stat;
 
     windowId = sMonSummaryScreen->windowIds[POKESUM_WIN_TRAINER_MEMO];
 
@@ -2709,17 +2705,6 @@ static void PokeSum_RefreshIvEvOverlay(void)
         PokeSum_PrintRightPaneText();
 
         FillWindowPixelBuffer(windowId, 0);
-        if (sMonSummaryScreen->ivEvViewMode == 2)
-        {
-            for (stat = SUMMARY_STAT_HP; stat < SUMMARY_STAT_COUNT; stat++)
-                totalEvs += GetMonData(&sMonSummaryScreen->currentMon,
-                                       GetSummaryMonDataId(stat, SUMMARY_DATA_EV));
-            ConvertIntToDecimalStringN(totalStr, totalEvs, STR_CONV_MODE_LEFT_ALIGN, 4);
-            AddTextPrinterParameterized3(windowId, FONT_SMALL, 2, 2,
-                                         sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalLabel);
-            AddTextPrinterParameterized3(windowId, FONT_SMALL, 48, 2,
-                                         sLevelNickTextColors[0], TEXT_SKIP_DRAW, totalStr);
-        }
         PutWindowTilemap(windowId);
     }
 
