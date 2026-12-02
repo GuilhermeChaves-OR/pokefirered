@@ -125,7 +125,7 @@ static void PokeSum_PrintTrainerMemo_Mon_NotHeldByOT(void);
 static bool32 CurrentMonIsFromGBA(void);
 static u8 PokeSum_BufferOtName_IsEqualToCurrentOwner(struct Pokemon * mon);
 static void PokeSum_PrintAbilityNameAndDesc(void);
-static void PokeSum_DrawMoveTypeIcons(void);
+static void PokeSum_DrawMoveCategoryIcons(void);
 static void PokeSum_DestroySprites(void);
 static void PokeSum_FlipPages_HandleBgHofs(void);
 static void SwapMonMoveSlots(void);
@@ -227,7 +227,7 @@ struct PokemonSummaryScreenData
     u8 ALIGNED(4) unk3248; /* 0x3248 */
     s16 ALIGNED(4) flipPagesBgHofs; /* 0x324C */
 
-    u16 moveTypes[5]; /* 0x3250 */
+    u16 moveCategories[5]; /* 0x3250 */
     u16 moveIds[5]; /* 0x325A */
     u8 ALIGNED(4) numMoves; /* 0x3264 */
     u8 ALIGNED(4) isSwappingMoves; /* 0x3268 */
@@ -2368,7 +2368,7 @@ static void BufferMonMoveI(u8 i)
     }
 
     sMonSummaryScreen->numMoves++;
-    sMonSummaryScreen->moveTypes[i] = gBattleMoves[sMonSummaryScreen->moveIds[i]].type;
+    sMonSummaryScreen->moveCategories[i] = gBattleMoves[sMonSummaryScreen->moveIds[i]].category;
     StringCopy(sMonSummaryScreen->summary.moveNameStrBufs[i], gMoveNames[sMonSummaryScreen->moveIds[i]]);
 
     if (i >= 4 && sMonSummaryScreen->mode == PSS_MODE_SELECT_MOVE)
@@ -3139,7 +3139,7 @@ static void PokeSum_PrintAbilityDataOrMoveTypes(void)
         break;
     case PSS_PAGE_MOVES:
     case PSS_PAGE_MOVES_INFO:
-        PokeSum_DrawMoveTypeIcons();
+        PokeSum_DrawMoveCategoryIcons();
         break;
     }
 
@@ -3161,22 +3161,54 @@ static void PokeSum_PrintAbilityNameAndDesc(void)
                                  sMonSummaryScreen->summary.abilityDescStrBuf);
 }
 
-static void PokeSum_DrawMoveTypeIcons(void)
+static void PokeSum_DrawMoveCategoryIcon(u8 windowId, u8 category, u16 x, u16 y)
+{
+    u8 color = PIXEL_FILL(15);
+
+    switch (category)
+    {
+    case MOVE_CATEGORY_PHYSICAL:
+        // A compact sword silhouette.
+        FillWindowPixelRect(windowId, color, x + 5, y, 2, 2);
+        FillWindowPixelRect(windowId, color, x + 3, y + 2, 2, 2);
+        FillWindowPixelRect(windowId, color, x + 1, y + 4, 2, 2);
+        FillWindowPixelRect(windowId, color, x + 3, y + 4, 4, 2);
+        FillWindowPixelRect(windowId, color, x, y + 6, 2, 2);
+        break;
+    case MOVE_CATEGORY_SPECIAL:
+        // A four-point energy burst.
+        FillWindowPixelRect(windowId, color, x + 3, y, 2, 2);
+        FillWindowPixelRect(windowId, color, x, y + 3, 2, 2);
+        FillWindowPixelRect(windowId, color, x + 3, y + 3, 2, 2);
+        FillWindowPixelRect(windowId, color, x + 6, y + 3, 2, 2);
+        FillWindowPixelRect(windowId, color, x + 3, y + 6, 2, 2);
+        break;
+    case MOVE_CATEGORY_STATUS:
+    default:
+        // An exclamation mark for non-damaging/status moves.
+        FillWindowPixelRect(windowId, color, x + 3, y, 2, 5);
+        FillWindowPixelRect(windowId, color, x + 3, y + 6, 2, 2);
+        break;
+    }
+}
+
+static void PokeSum_DrawMoveCategoryIcons(void)
 {
     u8 i;
+    u8 windowId = sMonSummaryScreen->windowIds[5];
 
-    FillWindowPixelBuffer(sMonSummaryScreen->windowIds[5], 0);
+    FillWindowPixelBuffer(windowId, 0);
 
     for (i = 0; i < 4; i++)
     {
         if (sMonSummaryScreen->moveIds[i] == MOVE_NONE)
             continue;
 
-        BlitMenuInfoIcon(sMonSummaryScreen->windowIds[5], sMonSummaryScreen->moveTypes[i] + 1, 3, GetMoveNamePrinterYpos(i));
+        PokeSum_DrawMoveCategoryIcon(windowId, sMonSummaryScreen->moveCategories[i], 3, GetMoveNamePrinterYpos(i) + 2);
     }
 
-    if (sMonSummaryScreen->mode == PSS_MODE_SELECT_MOVE)
-        BlitMenuInfoIcon(sMonSummaryScreen->windowIds[5], sMonSummaryScreen->moveTypes[4] + 1, 3, GetMoveNamePrinterYpos(4));
+    if (sMonSummaryScreen->mode == PSS_MODE_SELECT_MOVE && sMonSummaryScreen->moveIds[4] != MOVE_NONE)
+        PokeSum_DrawMoveCategoryIcon(windowId, sMonSummaryScreen->moveCategories[4], 3, GetMoveNamePrinterYpos(4) + 2);
 }
 
 static void PokeSum_PrintPageHeaderText(u8 curPageIndex)
