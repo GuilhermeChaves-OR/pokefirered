@@ -5,6 +5,11 @@ on:
     branches: [ master, feature/firered-modernization ]
   pull_request:
 
+# Keep only the newest CI run for this workflow and branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
