@@ -1185,10 +1185,14 @@ static bool8 TryProduceOrHatchEgg(struct DayCare *daycare)
             steps = GetMonData(&gPlayerParty[i], MON_DATA_FRIENDSHIP);
             if (steps != 0)
             {
-                if (steps > hatchStepReduction)
-                    steps -= hatchStepReduction;
-                else
+                if (hatchStepReduction == 2 && steps <= 2)
+                {
                     steps = 0;
+                    SetMonData(&gPlayerParty[i], MON_DATA_FRIENDSHIP, &steps);
+                    gSpecialVar_0x8004 = i;
+                    return TRUE;
+                }
+                steps -= hatchStepReduction;
                 SetMonData(&gPlayerParty[i], MON_DATA_FRIENDSHIP, &steps);
             }
             else // hatch the egg
