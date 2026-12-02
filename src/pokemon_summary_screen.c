@@ -3163,39 +3163,17 @@ static void PokeSum_PrintAbilityNameAndDesc(void)
                                  sMonSummaryScreen->summary.abilityDescStrBuf);
 }
 
-static void PokeSum_DrawMoveCategoryIcon(u8 windowId, u8 category, u16 x, u16 y)
-{
-    u8 color = PIXEL_FILL(15);
-
-    switch (category)
-    {
-    case MOVE_CATEGORY_PHYSICAL:
-        // A compact sword silhouette.
-        FillWindowPixelRect(windowId, color, x + 5, y, 2, 2);
-        FillWindowPixelRect(windowId, color, x + 3, y + 2, 2, 2);
-        FillWindowPixelRect(windowId, color, x + 1, y + 4, 2, 2);
-        FillWindowPixelRect(windowId, color, x + 3, y + 4, 4, 2);
-        FillWindowPixelRect(windowId, color, x, y + 6, 2, 2);
-        break;
-    case MOVE_CATEGORY_SPECIAL:
-        // A four-point energy burst.
-        FillWindowPixelRect(windowId, color, x + 3, y, 2, 2);
-        FillWindowPixelRect(windowId, color, x, y + 3, 2, 2);
-        FillWindowPixelRect(windowId, color, x + 3, y + 3, 2, 2);
-        FillWindowPixelRect(windowId, color, x + 6, y + 3, 2, 2);
-        FillWindowPixelRect(windowId, color, x + 3, y + 6, 2, 2);
-        break;
-    case MOVE_CATEGORY_STATUS:
-    default:
-        // An exclamation mark for non-damaging/status moves.
-        FillWindowPixelRect(windowId, color, x + 3, y, 2, 5);
-        FillWindowPixelRect(windowId, color, x + 3, y + 6, 2, 2);
-        break;
-    }
-}
-
 static void PokeSum_DrawMoveCategoryIcons(void)
 {
+    // Use the summary screen's normal text renderer for category markers.
+    // Unlike hand-drawn pixel rectangles, these glyphs use the window's
+    // established text palette and are copied through the regular window path.
+    static const u8 sMoveCategoryLabels[][2] =
+    {
+        {'F', EOS}, // Physical
+        {'E', EOS}, // Special
+        {'S', EOS}, // Status
+    };
     u8 i;
     u8 windowId = sMonSummaryScreen->windowIds[5];
 
@@ -3203,17 +3181,35 @@ static void PokeSum_DrawMoveCategoryIcons(void)
 
     for (i = 0; i < 4; i++)
     {
+        u8 category;
+
         if (sMonSummaryScreen->moveIds[i] == MOVE_NONE)
             continue;
 
-        PokeSum_DrawMoveCategoryIcon(windowId, sMonSummaryScreen->moveCategories[i], 3, GetMoveNamePrinterYpos(i) + 2);
+        category = sMonSummaryScreen->moveCategories[i];
+        if (category > MOVE_CATEGORY_STATUS)
+            category = MOVE_CATEGORY_STATUS;
+
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                     3, GetMoveNamePrinterYpos(i) + 2,
+                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                     sMoveCategoryLabels[category]);
         BlitMenuInfoIcon(windowId, sMonSummaryScreen->moveTypes[i] + 1, 14, GetMoveNamePrinterYpos(i));
     }
 
     if (sMonSummaryScreen->mode == PSS_MODE_SELECT_MOVE && sMonSummaryScreen->moveIds[4] != MOVE_NONE)
-        PokeSum_DrawMoveCategoryIcon(windowId, sMonSummaryScreen->moveCategories[4], 3, GetMoveNamePrinterYpos(4) + 2);
-    if (sMonSummaryScreen->mode == PSS_MODE_SELECT_MOVE && sMonSummaryScreen->moveIds[4] != MOVE_NONE)
+    {
+        u8 category = sMonSummaryScreen->moveCategories[4];
+
+        if (category > MOVE_CATEGORY_STATUS)
+            category = MOVE_CATEGORY_STATUS;
+
+        AddTextPrinterParameterized3(windowId, FONT_NORMAL,
+                                     3, GetMoveNamePrinterYpos(4) + 2,
+                                     sLevelNickTextColors[0], TEXT_SKIP_DRAW,
+                                     sMoveCategoryLabels[category]);
         BlitMenuInfoIcon(windowId, sMonSummaryScreen->moveTypes[4] + 1, 14, GetMoveNamePrinterYpos(4));
+    }
 }
 
 static void PokeSum_PrintPageHeaderText(u8 curPageIndex)
