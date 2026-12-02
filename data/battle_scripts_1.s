@@ -4095,6 +4095,10 @@ BattleScript_SturdyEndures::
 	waitmessage B_WAIT_TIME_LONG
 	return
 
+BattleScript_LightningRodActivates::
+	call BattleScript_StatUp
+	return
+
 BattleScript_DampStopsExplosion::
 	pause B_WAIT_TIME_SHORT
 	printstring STRINGID_PKMNPREVENTSUSAGE
