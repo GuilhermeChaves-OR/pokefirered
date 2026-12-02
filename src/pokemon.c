@@ -2438,9 +2438,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         defenderHoldEffectParam = ItemId_GetHoldEffectParam(defender->item);
     }
 
-    if (attacker->ability == ABILITY_HUGE_POWER || attacker->ability == ABILITY_PURE_POWER)
-        attack *= 2;
-
     if (ShouldGetStatBadgeBoost(FLAG_BADGE01_GET, battlerIdAtk))
         attack = (110 * attack) / 100;
     if (ShouldGetStatBadgeBoost(FLAG_BADGE05_GET, battlerIdDef))
@@ -2484,16 +2481,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         defense *= 2;
     if (attackerHoldEffect == HOLD_EFFECT_THICK_CLUB && (attacker->species == SPECIES_CUBONE || attacker->species == SPECIES_MAROWAK))
         attack *= 2;
-    if (attacker->ability == ABILITY_HUSTLE)
-        attack = (150 * attack) / 100;
-    if (attacker->ability == ABILITY_PLUS && ABILITY_ON_FIELD2(ABILITY_MINUS))
-        spAttack = (150 * spAttack) / 100;
-    if (attacker->ability == ABILITY_MINUS && ABILITY_ON_FIELD2(ABILITY_PLUS))
-        spAttack = (150 * spAttack) / 100;
-    if (attacker->ability == ABILITY_GUTS && attacker->status1)
-        attack = (150 * attack) / 100;
-    if (defender->ability == ABILITY_MARVEL_SCALE && defender->status1)
-        defense = (150 * defense) / 100;
     if (type == TYPE_ELECTRIC && AbilityBattleEffects(ABILITYEFFECT_FIELD_SPORT, 0, 0, ABILITYEFFECT_MUD_SPORT, 0))
         gBattleMovePower /= 2;
     if (type == TYPE_FIRE && AbilityBattleEffects(ABILITYEFFECT_FIELD_SPORT, 0, 0, ABILITYEFFECT_WATER_SPORT, 0))
@@ -2524,6 +2511,12 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         else
             APPLY_STAT_MOD(damage, attacker, attack, STAT_ATK)
 
+        // Gen IX applies these ability modifiers to the effective Attack stat after stages.
+        if (attacker->ability == ABILITY_HUGE_POWER || attacker->ability == ABILITY_PURE_POWER)
+            damage *= 2;
+        if (attacker->ability == ABILITY_HUSTLE || (attacker->ability == ABILITY_GUTS && attacker->status1))
+            damage = (150 * damage) / 100;
+
         // Thick Fat modifies the effective offensive stat after stat stages.
         if (defender->ability == ABILITY_THICK_FAT && (type == TYPE_FIRE || type == TYPE_ICE))
             damage /= 2;
@@ -2541,6 +2534,9 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         }
         else
             APPLY_STAT_MOD(damageHelper, defender, defense, STAT_DEF)
+
+        if (defender->ability == ABILITY_MARVEL_SCALE && defender->status1)
+            damageHelper = (150 * damageHelper) / 100;
 
         damage = damage / damageHelper;
         damage /= 50;
@@ -2583,6 +2579,22 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         else
             APPLY_STAT_MOD(damage, attacker, spAttack, STAT_SPATK)
 
+        // Plus and Minus boost the user when an active ally has either ability.
+        if (attacker->ability == ABILITY_PLUS || attacker->ability == ABILITY_MINUS)
+        {
+            for (i = 0; i < gBattlersCount; i++)
+            {
+                if (i != battlerIdAtk
+                 && GetBattlerSide(i) == GetBattlerSide(battlerIdAtk)
+                 && gBattleMons[i].hp != 0
+                 && (gBattleMons[i].ability == ABILITY_PLUS || gBattleMons[i].ability == ABILITY_MINUS))
+                {
+                    damage = (150 * damage) / 100;
+                    break;
+                }
+            }
+        }
+
         // Thick Fat modifies the effective offensive stat after stat stages.
         if (defender->ability == ABILITY_THICK_FAT && (type == TYPE_FIRE || type == TYPE_ICE))
             damage /= 2;
@@ -2600,6 +2612,9 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         }
         else
             APPLY_STAT_MOD(damageHelper, defender, spDefense, STAT_SPDEF)
+
+        if (defender->ability == ABILITY_MARVEL_SCALE && defender->status1)
+            damageHelper = (150 * damageHelper) / 100;
 
         damage = (damage / damageHelper);
         damage /= 50;
