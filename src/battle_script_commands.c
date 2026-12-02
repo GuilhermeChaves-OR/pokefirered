@@ -1593,7 +1593,8 @@ static bool8 TrySturdyEndure(bool8 checkFalseSwipe)
      || gBattleMons[gBattlerTarget].hp <= gBattleMoveDamage
      || gBattleMoveDamage <= 0
      || (gBattleMons[gBattlerTarget].status2 & STATUS2_SUBSTITUTE)
-     || (checkFalseSwipe && gBattleMoves[gCurrentMove].effect == EFFECT_FALSE_SWIPE))
+     || gProtectStructs[gBattlerTarget].confusionSelfDmg
+     || (gBattleMoves[gCurrentMove].effect == EFFECT_FALSE_SWIPE))
         return FALSE;
 
     gBattleMoveDamage = gBattleMons[gBattlerTarget].hp - 1;
