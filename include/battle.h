@@ -488,6 +488,7 @@ extern struct BattleStruct *gBattleStruct;
 #define IS_MOVE_STATUS(move)   (gBattleMoves[(move)].category == MOVE_CATEGORY_STATUS)
 
 #define TARGET_TURN_DAMAGED ((gSpecialStatuses[gBattlerTarget].physicalDmg != 0 || gSpecialStatuses[gBattlerTarget].specialDmg != 0))
+#define TARGET_TURN_DAMAGED_OR_SUBSTITUTE (gSpecialStatuses[gBattlerTarget].dmg > 0 && gSpecialStatuses[gBattlerTarget].dmg != 0xFFFF)
 
 #define IS_BATTLER_OF_TYPE(battlerId, type)((gBattleMons[battlerId].type1 == type || gBattleMons[battlerId].type2 == type))
 #define SET_BATTLER_TYPE(battlerId, type)   \
