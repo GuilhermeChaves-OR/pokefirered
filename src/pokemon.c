@@ -5437,6 +5437,15 @@ static u16 ModifyStatByNature(u8 nature, u16 stat, u8 statIndex)
     return retVal;
 }
 
+s8 GetNatureStatModifier(u8 nature, u8 statIndex)
+{
+    // Match the same table and stat-index rules used by ModifyStatByNature.
+    if (nature >= NUM_NATURES || statIndex <= STAT_HP || statIndex > NUM_NATURE_STATS)
+        return 0;
+
+    return sNatureStatTable[nature][statIndex - 1];
+}
+
 void AdjustFriendship(struct Pokemon *mon, u8 event)
 {
     u16 species = GetMonData(mon, MON_DATA_SPECIES_OR_EGG, NULL);
