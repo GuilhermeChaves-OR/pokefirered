@@ -4040,7 +4040,7 @@ static void HandleAction_UseMove(void)
     {
         side = GetBattlerSide(gBattlerAttacker);
         for (gActiveBattler = 0; gActiveBattler < gBattlersCount; gActiveBattler++)
-            if (side != GetBattlerSide(gActiveBattler)
+            if (gActiveBattler != gBattlerAttacker
              && *(gBattleStruct->moveTarget + gBattlerAttacker) != gActiveBattler
              && gBattleMons[gActiveBattler].ability == ABILITY_LIGHTNING_ROD
              && GetBattlerTurnOrderNum(gActiveBattler) < var)
