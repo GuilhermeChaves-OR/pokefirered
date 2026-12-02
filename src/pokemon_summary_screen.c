@@ -227,7 +227,8 @@ struct PokemonSummaryScreenData
     u8 ALIGNED(4) unk3248; /* 0x3248 */
     s16 ALIGNED(4) flipPagesBgHofs; /* 0x324C */
 
-    u16 moveCategories[5]; /* 0x3250 */
+    u16 moveTypes[5];
+    u16 moveCategories[5];
     u16 moveIds[5]; /* 0x325A */
     u8 ALIGNED(4) numMoves; /* 0x3264 */
     u8 ALIGNED(4) isSwappingMoves; /* 0x3268 */
@@ -2368,6 +2369,7 @@ static void BufferMonMoveI(u8 i)
     }
 
     sMonSummaryScreen->numMoves++;
+    sMonSummaryScreen->moveTypes[i] = gBattleMoves[sMonSummaryScreen->moveIds[i]].type;
     sMonSummaryScreen->moveCategories[i] = gBattleMoves[sMonSummaryScreen->moveIds[i]].category;
     StringCopy(sMonSummaryScreen->summary.moveNameStrBufs[i], gMoveNames[sMonSummaryScreen->moveIds[i]]);
 
@@ -3205,10 +3207,13 @@ static void PokeSum_DrawMoveCategoryIcons(void)
             continue;
 
         PokeSum_DrawMoveCategoryIcon(windowId, sMonSummaryScreen->moveCategories[i], 3, GetMoveNamePrinterYpos(i) + 2);
+        BlitMenuInfoIcon(windowId, sMonSummaryScreen->moveTypes[i] + 1, 14, GetMoveNamePrinterYpos(i));
     }
 
     if (sMonSummaryScreen->mode == PSS_MODE_SELECT_MOVE && sMonSummaryScreen->moveIds[4] != MOVE_NONE)
         PokeSum_DrawMoveCategoryIcon(windowId, sMonSummaryScreen->moveCategories[4], 3, GetMoveNamePrinterYpos(4) + 2);
+    if (sMonSummaryScreen->mode == PSS_MODE_SELECT_MOVE && sMonSummaryScreen->moveIds[4] != MOVE_NONE)
+        BlitMenuInfoIcon(windowId, sMonSummaryScreen->moveTypes[4] + 1, 14, GetMoveNamePrinterYpos(4));
 }
 
 static void PokeSum_PrintPageHeaderText(u8 curPageIndex)
