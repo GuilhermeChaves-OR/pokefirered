@@ -3586,6 +3586,11 @@ static void Cmd_decrementmultihit(void)
         gBattlescriptCurrInstr += 5;
     else
         gBattlescriptCurrInstr = T2_READ_PTR(gBattlescriptCurrInstr + 1);
+
+    if ((gBattleMoves[gCurrentMove].effect == EFFECT_MULTI_HIT
+      || gBattleMoves[gCurrentMove].effect == EFFECT_TRIPLE_KICK)
+     && TryStenchFlinch())
+        return;
 }
 
 static void Cmd_goto(void)
