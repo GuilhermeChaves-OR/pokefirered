@@ -2336,6 +2336,25 @@ void SetMoveEffect(bool8 primary, u8 certain)
             }
             if (IS_BATTLER_OF_TYPE(gEffectBattler, TYPE_FIRE))
                 break;
+            if (gBattleMons[gEffectBattler].ability == ABILITY_FLASH_FIRE
+                && (primary == TRUE || certain == MOVE_EFFECT_CERTAIN))
+            {
+                gLastUsedAbility = ABILITY_FLASH_FIRE;
+                RecordAbilityBattle(gEffectBattler, ABILITY_FLASH_FIRE);
+                gBattleResources->flags->flags[gEffectBattler] |= RESOURCE_FLAG_FLASH_FIRE;
+                BattleScriptPush(gBattlescriptCurrInstr + 1);
+                gBattlescriptCurrInstr = BattleScript_BRNPrevention;
+                if (gHitMarker & HITMARKER_STATUS_ABILITY_EFFECT)
+                {
+                    gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_ABILITY_PREVENTS_ABILITY_STATUS;
+                    gHitMarker &= ~HITMARKER_STATUS_ABILITY_EFFECT;
+                }
+                else
+                {
+                    gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_ABILITY_PREVENTS_MOVE_STATUS;
+                }
+                return;
+            }
             if (gBattleMons[gEffectBattler].ability == ABILITY_WATER_VEIL)
                 break;
             if (gBattleMons[gEffectBattler].status1)
