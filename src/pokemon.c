@@ -2484,13 +2484,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         defense *= 2;
     if (attackerHoldEffect == HOLD_EFFECT_THICK_CLUB && (attacker->species == SPECIES_CUBONE || attacker->species == SPECIES_MAROWAK))
         attack *= 2;
-    if (defender->ability == ABILITY_THICK_FAT && (type == TYPE_FIRE || type == TYPE_ICE))
-    {
-        if (IS_MOVE_PHYSICAL(move))
-            attack /= 2;
-        else if (IS_MOVE_SPECIAL(move))
-            spAttack /= 2;
-    }
     if (attacker->ability == ABILITY_HUSTLE)
         attack = (150 * attack) / 100;
     if (attacker->ability == ABILITY_PLUS && ABILITY_ON_FIELD2(ABILITY_MINUS))
@@ -2530,6 +2523,10 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         }
         else
             APPLY_STAT_MOD(damage, attacker, attack, STAT_ATK)
+
+        // Thick Fat modifies the effective offensive stat after stat stages.
+        if (defender->ability == ABILITY_THICK_FAT && (type == TYPE_FIRE || type == TYPE_ICE))
+            damage /= 2;
 
         damage = damage * gBattleMovePower;
         damage *= (2 * attacker->level / 5 + 2);
@@ -2585,6 +2582,10 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         }
         else
             APPLY_STAT_MOD(damage, attacker, spAttack, STAT_SPATK)
+
+        // Thick Fat modifies the effective offensive stat after stat stages.
+        if (defender->ability == ABILITY_THICK_FAT && (type == TYPE_FIRE || type == TYPE_ICE))
+            damage /= 2;
 
         damage = damage * gBattleMovePower;
         damage *= (2 * attacker->level / 5 + 2);
