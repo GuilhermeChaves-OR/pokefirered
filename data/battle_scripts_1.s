@@ -494,7 +494,8 @@ BattleScript_EffectStatUp::
 BattleScript_EffectStatUpAfterAtkCanceler::
 	attackstring
 	ppreduce
-	statbuffchange MOVE_EFFECT_AFFECTS_USER | STAT_CHANGE_ALLOW_PTR, BattleScript_StatUpEnd
+	statbuffchange MOVE_EFFECT_AFFECTS_USER | STAT_CHANGE_ALLOW_PTR, BattleScript_HowlAfterUser
+	jumpifmove MOVE_HOWL, BattleScript_HowlAfterUser
 	jumpifbyte CMP_NOT_EQUAL, cMULTISTRING_CHOOSER, B_MSG_STAT_WONT_INCREASE, BattleScript_StatUpAttackAnim
 	pause B_WAIT_TIME_SHORT
 	goto BattleScript_StatUpPrintString
@@ -504,6 +505,27 @@ BattleScript_StatUpAttackAnim::
 BattleScript_StatUpDoAnim::
 	setgraphicalstatchangevalues
 	playanimation BS_ATTACKER, B_ANIM_STATS_CHANGE, sB_ANIM_ARG1
+	goto BattleScript_StatUpPrintString
+
+BattleScript_HowlAfterUser::
+	jumpifnotmove MOVE_HOWL, BattleScript_StatUpEnd
+	jumpifbyte CMP_EQUAL, cMULTISTRING_CHOOSER, B_MSG_STAT_WONT_INCREASE, BattleScript_HowlFailed
+	attackanimation
+	waitanimation
+	jumpifbyte CMP_EQUAL, sSTAT_ANIM_PLAYED, FALSE, BattleScript_HowlPartnerAnim
+	setgraphicalstatchangevalues
+	playanimation BS_ATTACKER, B_ANIM_STATS_CHANGE, sB_ANIM_ARG1
+BattleScript_HowlPartnerAnim::
+	jumpifbyte CMP_EQUAL, gBattlerTarget, gBattlerAttacker, BattleScript_HowlPrintString
+	playstatchangeanimation BS_TARGET, BIT_ATK, 0
+BattleScript_HowlPrintString::
+	printfromtable gStatUpStringIds
+	waitmessage B_WAIT_TIME_LONG
+	goto BattleScript_MoveEnd
+BattleScript_HowlFailed::
+	pause B_WAIT_TIME_SHORT
+	goto BattleScript_StatUpPrintString
+
 BattleScript_StatUpPrintString::
 	printfromtable gStatUpStringIds
 	waitmessage B_WAIT_TIME_LONG
