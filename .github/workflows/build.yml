@@ -29,7 +29,7 @@ jobs:
           repository: 'pret/agbcc'
 
       - name: Checkout symbols
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         uses: actions/checkout@master
         with:
           path: 'symbols'
@@ -93,13 +93,13 @@ jobs:
           make -j${nproc} all
 
       - name: Move symfiles
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         run: |
           cp *.sym symbols/
           echo "SYMBOLS_COMMIT_MSG=$( git log --format=%s ${GITHUB_SHA} )" >> $GITHUB_ENV
 
       - name: Update symfiles
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         uses: EndBug/add-and-commit@v7
         with:
           branch: symbols
