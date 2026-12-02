@@ -1338,8 +1338,8 @@ static void Cmd_typecalc(void)
 
     GET_MOVE_TYPE(gCurrentMove, moveType);
 
-    // Damaging moves reach type calculation after the accuracy check.
-    if (gBattleMoves[gCurrentMove].power != 0 && TryLightningRod())
+    // Lightning Rod absorbs Electric-type moves, including status moves.
+    if (TryLightningRod())
         return;
 
     // check stab
