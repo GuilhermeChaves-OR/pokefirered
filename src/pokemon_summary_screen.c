@@ -1156,16 +1156,10 @@ static void Task_InputHandler_Info(u8 taskId)
 
         if (sMonSummaryScreen->ivEvScreenActive)
         {
-            if (JOY_NEW(DPAD_LEFT) || JOY_NEW(L_BUTTON))
+            if (JOY_NEW(DPAD_LEFT) || JOY_NEW(L_BUTTON)
+                || JOY_NEW(DPAD_RIGHT) || JOY_NEW(R_BUTTON))
             {
-                sMonSummaryScreen->ivEvScreenMode = 0;
-                PlaySE(SE_SELECT);
-                PokeSum_DrawIvEvScreen();
-                return;
-            }
-            else if (JOY_NEW(DPAD_RIGHT) || JOY_NEW(R_BUTTON))
-            {
-                sMonSummaryScreen->ivEvScreenMode = 1;
+                sMonSummaryScreen->ivEvScreenMode ^= 1;
                 PlaySE(SE_SELECT);
                 PokeSum_DrawIvEvScreen();
                 return;
