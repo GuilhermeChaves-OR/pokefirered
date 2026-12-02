@@ -3963,7 +3963,6 @@ void RunBattleScriptCommands(void)
 static void HandleAction_UseMove(void)
 {
     u8 side;
-    u8 var = 4;
 
     gBattlerAttacker = gBattlerByTurnOrder[gCurrentTurnActionNumber];
     if (*(&gBattleStruct->absentBattlerFlags) & gBitTable[gBattlerAttacker])
@@ -4038,56 +4037,53 @@ static void HandleAction_UseMove(void)
           && gBattleMons[*(gBattleStruct->moveTarget + gBattlerAttacker)].ability != ABILITY_LIGHTNING_ROD
           && gBattleMoves[gCurrentMove].type == TYPE_ELECTRIC)
     {
-        side = GetBattlerSide(gBattlerAttacker);
-        for (gActiveBattler = 0; gActiveBattler < gBattlersCount; gActiveBattler++)
-            if (gActiveBattler != gBattlerAttacker
-             && *(gBattleStruct->moveTarget + gBattlerAttacker) != gActiveBattler
-             && gBattleMons[gActiveBattler].ability == ABILITY_LIGHTNING_ROD
-             && GetBattlerTurnOrderNum(gActiveBattler) < var)
-                var = GetBattlerTurnOrderNum(gActiveBattler);
-        if (var == 4)
         {
-            if (gBattleMoves[gChosenMove].target & MOVE_TARGET_RANDOM)
+            u8 redirectTarget = GetLightningRodRedirectTarget(gBattlerAttacker, *(gBattleStruct->moveTarget + gBattlerAttacker));
+
+            if (redirectTarget == MAX_BATTLERS_COUNT)
             {
-                if (GetBattlerSide(gBattlerAttacker) == B_SIDE_PLAYER)
+                if (gBattleMoves[gChosenMove].target & MOVE_TARGET_RANDOM)
                 {
-                    if (Random() & 1)
-                        gBattlerTarget = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+                    if (GetBattlerSide(gBattlerAttacker) == B_SIDE_PLAYER)
+                    {
+                        if (Random() & 1)
+                            gBattlerTarget = GetBattlerAtPosition(B_POSITION_OPPONENT_LEFT);
+                        else
+                            gBattlerTarget = GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT);
+                    }
                     else
-                        gBattlerTarget = GetBattlerAtPosition(B_POSITION_OPPONENT_RIGHT);
+                    {
+                        if (Random() & 1)
+                            gBattlerTarget = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
+                        else
+                            gBattlerTarget = GetBattlerAtPosition(B_POSITION_PLAYER_RIGHT);
+                    }
                 }
                 else
                 {
-                    if (Random() & 1)
-                        gBattlerTarget = GetBattlerAtPosition(B_POSITION_PLAYER_LEFT);
+                    gBattlerTarget = *(gBattleStruct->moveTarget + gBattlerAttacker);
+                }
+                if (gAbsentBattlerFlags & gBitTable[gBattlerTarget])
+                {
+                    if (GetBattlerSide(gBattlerAttacker) != GetBattlerSide(gBattlerTarget))
+                    {
+                        gBattlerTarget = GetBattlerAtPosition(GetBattlerPosition(gBattlerTarget) ^ BIT_FLANK);
+                    }
                     else
-                        gBattlerTarget = GetBattlerAtPosition(B_POSITION_PLAYER_RIGHT);
+                    {
+                        gBattlerTarget = GetBattlerAtPosition(GetBattlerPosition(gBattlerAttacker) ^ BIT_SIDE);
+                        if (gAbsentBattlerFlags & gBitTable[gBattlerTarget])
+                            gBattlerTarget = GetBattlerAtPosition(GetBattlerPosition(gBattlerTarget) ^ BIT_FLANK);
+                    }
                 }
             }
             else
             {
-                gBattlerTarget = *(gBattleStruct->moveTarget + gBattlerAttacker);
+                gActiveBattler = redirectTarget;
+                RecordAbilityBattle(gActiveBattler, ABILITY_LIGHTNING_ROD);
+                gSpecialStatuses[gActiveBattler].lightningRodRedirected = 1;
+                gBattlerTarget = gActiveBattler;
             }
-            if (gAbsentBattlerFlags & gBitTable[gBattlerTarget])
-            {
-                if (GetBattlerSide(gBattlerAttacker) != GetBattlerSide(gBattlerTarget))
-                {
-                    gBattlerTarget = GetBattlerAtPosition(GetBattlerPosition(gBattlerTarget) ^ BIT_FLANK);
-                }
-                else
-                {
-                    gBattlerTarget = GetBattlerAtPosition(GetBattlerPosition(gBattlerAttacker) ^ BIT_SIDE);
-                    if (gAbsentBattlerFlags & gBitTable[gBattlerTarget])
-                        gBattlerTarget = GetBattlerAtPosition(GetBattlerPosition(gBattlerTarget) ^ BIT_FLANK);
-                }
-            }
-        }
-        else
-        {
-            gActiveBattler = gBattlerByTurnOrder[var];
-            RecordAbilityBattle(gActiveBattler, gBattleMons[gActiveBattler].ability);
-            gSpecialStatuses[gActiveBattler].lightningRodRedirected = 1;
-            gBattlerTarget = gActiveBattler;
         }
     }
     else if (gBattleTypeFlags & BATTLE_TYPE_DOUBLE
