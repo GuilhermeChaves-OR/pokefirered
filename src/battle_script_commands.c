@@ -1309,6 +1309,7 @@ static void Cmd_typecalc(void)
 
         PREPARE_STAT_BUFFER(gBattleTextBuff1, STAT_SPATK);
         gBattleScripting.battler = gBattlerTarget;
+        gEffectBattler = gBattlerTarget;
         SET_STATCHANGER(STAT_SPATK, 1, FALSE);
         gBattleScripting.animArg1 = 14 + STAT_SPATK;
         gBattleScripting.animArg2 = 0;
