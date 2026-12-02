@@ -1296,6 +1296,38 @@ static void Cmd_typecalc(void)
 
     GET_MOVE_TYPE(gCurrentMove, moveType);
 
+    // Lightning Rod absorbs Electric-type moves and raises Sp. Atk.
+    if (gBattleMons[gBattlerTarget].ability == ABILITY_LIGHTNING_ROD
+     && moveType == TYPE_ELECTRIC)
+    {
+        gLastUsedAbility = ABILITY_LIGHTNING_ROD;
+        RecordAbilityBattle(gBattlerTarget, gLastUsedAbility);
+        gMoveResultFlags |= MOVE_RESULT_MISSED | MOVE_RESULT_DOESNT_AFFECT_FOE;
+        gLastLandedMoves[gBattlerTarget] = 0;
+        gLastHitByType[gBattlerTarget] = 0;
+        gBattleMoveDamage = 0;
+
+        PREPARE_STAT_BUFFER(gBattleTextBuff1, STAT_SPATK);
+        gBattleScripting.battler = gBattlerTarget;
+        SET_STATCHANGER(STAT_SPATK, 1, FALSE);
+        gBattleScripting.animArg1 = 14 + STAT_SPATK;
+        gBattleScripting.animArg2 = 0;
+
+        if (gBattleMons[gBattlerTarget].statStages[STAT_SPATK] < MAX_STAT_STAGE)
+        {
+            gBattleMons[gBattlerTarget].statStages[STAT_SPATK]++;
+            gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_DEFENDER_STAT_ROSE;
+        }
+        else
+        {
+            gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_STAT_WONT_INCREASE;
+        }
+
+        BattleScriptPush(gBattlescriptCurrInstr + 1);
+        gBattlescriptCurrInstr = BattleScript_LightningRodActivates;
+        return;
+    }
+
     // check stab
     if (IS_BATTLER_OF_TYPE(gBattlerAttacker, moveType))
     {
