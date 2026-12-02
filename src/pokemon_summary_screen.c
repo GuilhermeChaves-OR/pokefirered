@@ -2721,9 +2721,20 @@ static void PokeSum_OpenIvEvScreen(void)
     sMonSummaryScreen->windowIds[3] = AddWindow(&sWindowTemplate_IvEv);
     sMonSummaryScreen->ivEvScreenActive = TRUE;
 
+    // Hide sprites that belong to the regular skills page while the full
+    // IV/EV panel is active.
+    PokeSum_ShowOrHideMonPicSprite(TRUE);
+    PokeSum_ShowOrHideMonMarkingsSprite(TRUE);
+    ShowOrHideBallIconObj(TRUE);
+    ShowOrHideHpBarObjs(TRUE);
+    ShowOrHideExpBarObjs(TRUE);
+    ShowOrHideStatusIcon(TRUE);
+    HideShowPokerusIcon(TRUE);
+    HideShowShinyStar(TRUE);
+
     PokeSum_PrintPageName((sMonSummaryScreen->ivEvScreenMode == 0)
                           ? _("Individual Values") : _("Effort Values"));
-    PokeSum_PrintControlsString(_("L/R: Switch  B: Back"));
+    PokeSum_PrintControlsString(_("L/R: IV/EV B:Back"));
     PokeSum_DrawIvEvScreen();
 
     CopyWindowToVram(sMonSummaryScreen->windowIds[POKESUM_WIN_PAGE_NAME], 2);
@@ -2741,6 +2752,16 @@ static void PokeSum_CloseIvEvScreen(void)
         RemoveWindow(sMonSummaryScreen->windowIds[i]);
 
     sMonSummaryScreen->ivEvScreenActive = FALSE;
+
+    PokeSum_ShowOrHideMonPicSprite(FALSE);
+    PokeSum_ShowOrHideMonMarkingsSprite(FALSE);
+    ShowOrHideBallIconObj(FALSE);
+    ShowOrHideHpBarObjs(FALSE);
+    ShowOrHideExpBarObjs(FALSE);
+    ShowOrHideStatusIcon(FALSE);
+    HideShowPokerusIcon(FALSE);
+    HideShowShinyStar(FALSE);
+
     sMonSummaryScreen->windowIds[3] = 0xFF;
     sMonSummaryScreen->windowIds[4] = 0xFF;
     sMonSummaryScreen->windowIds[5] = 0xFF;
