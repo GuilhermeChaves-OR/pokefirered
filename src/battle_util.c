@@ -3110,6 +3110,30 @@ void HandleAction_RunBattleScript(void) // identical to RunBattleScriptCommands
         gBattleScriptingCommandsTable[*gBattlescriptCurrInstr]();
 }
 
+u8 GetLightningRodRedirectTarget(u8 attacker, u8 target)
+{
+    u8 battlerId;
+    u8 redirectTarget = MAX_BATTLERS_COUNT;
+    u16 highestSpeed = 0;
+
+    for (battlerId = 0; battlerId < gBattlersCount; battlerId++)
+    {
+        if (battlerId == attacker || battlerId == target
+         || (gAbsentBattlerFlags & gBitTable[battlerId])
+         || gBattleMons[battlerId].hp == 0
+         || gBattleMons[battlerId].ability != ABILITY_LIGHTNING_ROD)
+            continue;
+
+        if (redirectTarget == MAX_BATTLERS_COUNT || gBattleMons[battlerId].speed > highestSpeed)
+        {
+            redirectTarget = battlerId;
+            highestSpeed = gBattleMons[battlerId].speed;
+        }
+    }
+
+    return redirectTarget;
+}
+
 u8 GetMoveTarget(u16 move, u8 setTarget)
 {
     u8 targetBattler = 0;
@@ -3135,12 +3159,15 @@ u8 GetMoveTarget(u16 move, u8 setTarget)
                 targetBattler = Random() % gBattlersCount;
             } while (targetBattler == gBattlerAttacker || side == GetBattlerSide(targetBattler) || gAbsentBattlerFlags & gBitTable[targetBattler]);
             if (gBattleMoves[move].type == TYPE_ELECTRIC
-                && AbilityBattleEffects(ABILITYEFFECT_COUNT_OTHER_SIDE, gBattlerAttacker, ABILITY_LIGHTNING_ROD, 0, 0)
                 && gBattleMons[targetBattler].ability != ABILITY_LIGHTNING_ROD)
             {
-                targetBattler ^= BIT_FLANK;
-                RecordAbilityBattle(targetBattler, gBattleMons[targetBattler].ability);
-                gSpecialStatuses[targetBattler].lightningRodRedirected = 1;
+                u8 redirectTarget = GetLightningRodRedirectTarget(gBattlerAttacker, targetBattler);
+                if (redirectTarget != MAX_BATTLERS_COUNT)
+                {
+                    targetBattler = redirectTarget;
+                    RecordAbilityBattle(targetBattler, ABILITY_LIGHTNING_ROD);
+                    gSpecialStatuses[targetBattler].lightningRodRedirected = 1;
+                }
             }
         }
         break;
