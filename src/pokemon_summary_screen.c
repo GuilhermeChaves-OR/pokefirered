@@ -10,6 +10,7 @@
 #include "overworld.h"
 #include "constants/songs.h"
 #include "strings.h"
+#include "string_util.h"
 #include "new_menu_helpers.h"
 #include "menu.h"
 #include "constants/items.h"
@@ -2594,44 +2595,64 @@ static void PrintInfoPage(void)
     }
 }
 
+static void PokeSum_BufferNatureColoredStat(u8 *dst, const u8 *src, s8 natureModifier)
+{
+    // Use the game's native text-color control codes: light red for a raised
+    // stat and blue for a lowered stat. This avoids borrowing gender palettes.
+    static const u8 sNatureUpColor[] = _("{COLOR}{05}");
+    static const u8 sNatureDownColor[] = _("{COLOR}{08}");
+
+    if (natureModifier > 0)
+    {
+        StringCopy(dst, sNatureUpColor);
+        StringAppend(dst, src);
+    }
+    else if (natureModifier < 0)
+    {
+        StringCopy(dst, sNatureDownColor);
+        StringAppend(dst, src);
+    }
+    else
+    {
+        StringCopy(dst, src);
+    }
+}
+
 static void PrintSkillsPage(void)
 {
     u8 windowId = sMonSummaryScreen->windowIds[POKESUM_WIN_RIGHT_PANE];
     u8 nature = GetNature(&sMonSummaryScreen->currentMon);
-    const u8 *atkColor = sLevelNickTextColors[0];
-    const u8 *defColor = sLevelNickTextColors[0];
-    const u8 *spAColor = sLevelNickTextColors[0];
-    const u8 *spDColor = sLevelNickTextColors[0];
-    const u8 *speColor = sLevelNickTextColors[0];
+    u8 atkStr[8];
+    u8 defStr[8];
+    u8 spAStr[8];
+    u8 spDStr[8];
+    u8 speStr[8];
+    const u8 *atkValue = sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_ATK];
+    const u8 *defValue = sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_DEF];
+    const u8 *spAValue = sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPA];
+    const u8 *spDValue = sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPD];
+    const u8 *speValue = sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPE];
 
-    // Use the familiar Pokémon convention: red for the raised stat and blue
-    // for the lowered stat. Neutral stats retain the original text color.
+    // Color only the final stats affected by Nature. IV/EV views keep their
+    // normal appearance, and HP is never modified by Nature.
     if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_STATS)
     {
-        if (GetNatureStatModifier(nature, STAT_ATK) > 0)
-            atkColor = sLevelNickTextColors[2];
-        else if (GetNatureStatModifier(nature, STAT_ATK) < 0)
-            atkColor = sLevelNickTextColors[3];
+        PokeSum_BufferNatureColoredStat(atkStr, atkValue,
+                                        GetNatureStatModifier(nature, STAT_ATK));
+        PokeSum_BufferNatureColoredStat(defStr, defValue,
+                                        GetNatureStatModifier(nature, STAT_DEF));
+        PokeSum_BufferNatureColoredStat(spAStr, spAValue,
+                                        GetNatureStatModifier(nature, STAT_SPATK));
+        PokeSum_BufferNatureColoredStat(spDStr, spDValue,
+                                        GetNatureStatModifier(nature, STAT_SPDEF));
+        PokeSum_BufferNatureColoredStat(speStr, speValue,
+                                        GetNatureStatModifier(nature, STAT_SPEED));
 
-        if (GetNatureStatModifier(nature, STAT_DEF) > 0)
-            defColor = sLevelNickTextColors[2];
-        else if (GetNatureStatModifier(nature, STAT_DEF) < 0)
-            defColor = sLevelNickTextColors[3];
-
-        if (GetNatureStatModifier(nature, STAT_SPATK) > 0)
-            spAColor = sLevelNickTextColors[2];
-        else if (GetNatureStatModifier(nature, STAT_SPATK) < 0)
-            spAColor = sLevelNickTextColors[3];
-
-        if (GetNatureStatModifier(nature, STAT_SPDEF) > 0)
-            spDColor = sLevelNickTextColors[2];
-        else if (GetNatureStatModifier(nature, STAT_SPDEF) < 0)
-            spDColor = sLevelNickTextColors[3];
-
-        if (GetNatureStatModifier(nature, STAT_SPEED) > 0)
-            speColor = sLevelNickTextColors[2];
-        else if (GetNatureStatModifier(nature, STAT_SPEED) < 0)
-            speColor = sLevelNickTextColors[3];
+        atkValue = atkStr;
+        defValue = defStr;
+        spAValue = spAStr;
+        spDValue = spDStr;
+        speValue = speStr;
     }
 
     // HP is never modified by Nature.
@@ -2641,24 +2662,19 @@ static void PrintSkillsPage(void)
                                  sMonSummaryScreen->summary.curHpStrBuf);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->atkStr, 22,
-                                 atkColor, TEXT_SKIP_DRAW,
-                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_ATK]);
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW, atkValue);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->defStr, 35,
-                                 defColor, TEXT_SKIP_DRAW,
-                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_DEF]);
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW, defValue);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->spAStr, 48,
-                                 spAColor, TEXT_SKIP_DRAW,
-                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPA]);
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW, spAValue);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->spDStr, 61,
-                                 spDColor, TEXT_SKIP_DRAW,
-                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPD]);
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW, spDValue);
     AddTextPrinterParameterized3(windowId, FONT_NORMAL,
                                  50 + sMonSkillsPrinterXpos->speStr, 74,
-                                 speColor, TEXT_SKIP_DRAW,
-                                 sMonSummaryScreen->summary.statValueStrBufs[PSS_STAT_SPE]);
+                                 sLevelNickTextColors[0], TEXT_SKIP_DRAW, speValue);
 
     if (sMonSummaryScreen->skillsDisplayMode == SUMMARY_SKILLS_STATS)
     {
