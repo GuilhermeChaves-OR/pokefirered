@@ -22,6 +22,8 @@ RUN apt-get update \
         python3-pip \
         python3-venv \
         unzip \
+        xauth \
+        xvfb \
         xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
