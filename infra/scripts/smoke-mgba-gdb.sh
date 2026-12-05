@@ -118,7 +118,8 @@ if [[ -n "$ELF_PATH" ]]; then
         gdb_args+=(-ex "info address $symbol")
     done
 fi
-gdb_args+=(-ex "detach")
+# Do not issue an explicit detach: mGBA reports E07 for this command.
+# GDB exits in batch mode after collecting the required state; cleanup stops mGBA.
 
 # Wait until the mGBA GDB stub is listening before starting GDB.
 # The stub is single-client; repeated short-lived GDB attempts can poison the session.
