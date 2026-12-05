@@ -46,6 +46,17 @@ echo "Starting mGBA SDL frontend with its default GDB remote port ($GDB_PORT)...
 "$MGBA_BIN" -g "$ROM_PATH" >"$MGBA_LOG" 2>&1 &
 MGBA_PID=$!
 
+gdb_args=(
+    -q
+    -nx
+    -batch
+    -ex "set architecture armv4t"
+    -ex "set pagination off"
+    -ex "target remote 127.0.0.1:$GDB_PORT"
+    -ex "info registers"
+    -ex "detach"
+)
+
 deadline=$((SECONDS + STARTUP_TIMEOUT))
 connected=0
 
@@ -56,12 +67,7 @@ while ((SECONDS < deadline)); do
         exit 1
     fi
 
-    if timeout 8 "$GDB_BIN" -q -nx -batch \
-        -ex "set architecture armv4t" \
-        -ex "set pagination off" \
-        -ex "target remote 127.0.0.1:$GDB_PORT" \
-        -ex "info registers" \
-        -ex "detach" >"$GDB_LOG" 2>&1; then
+    if timeout 5 "$GDB_BIN" "${gdb_args[@]}" >"$GDB_LOG" 2>&1; then
         connected=1
         break
     fi
