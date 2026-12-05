@@ -41,14 +41,17 @@ Use `infra/scripts/check-environment.sh --build-tools` to compile the repository
 
 - The header is present and readable.
 - The title is `POKEMON FIRE` and the game code is `BPRE` for this FireRed build.
+- The software revision byte at header offset `0xBC` is `1`, as expected for FireRed Rev. 1.
 - The fixed GBA header byte and complement checksum are valid.
 - SHA-1 and SHA-256 are calculated and recorded.
 
 Example:
 
 ```bash
-python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --json-output build/rom-validation/modern.json
+python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --expected-revision 1 --json-output build/rom-validation/modern.json
 ```
+
+The software revision is distinct from the GBA header complement checksum: the checksum detects corruption in the header, while the revision byte helps distinguish Rev. 1 from a different release revision.
 
 ## Emulator startup and debugger smoke test
 
@@ -74,9 +77,9 @@ The `Infrastructure validation` workflow:
 2. Checks shell/Python syntax and runs infrastructure unit tests.
 3. Installs the pinned agbcc toolchain.
 4. Builds FireRed Rev. 1 in modern-GCC and agbcc modes.
-5. Validates both ROM headers and computes SHA-1/SHA-256.
+5. Validates both ROM headers, including software revision byte `1`, and computes SHA-1/SHA-256.
 6. Starts each ROM in mGBA and confirms a GDB remote session can inspect ARM registers.
-7. Uploads both ROMs and JSON validation reports as a GitHub Actions artifact for 14 days.
+7. Uploads both ROMs and JSON validation reports as a GitHub Actions artifact for 90 days.
 
 The workflow uses read-only repository permissions. A successful build, valid GBA header, and working debugger connection do **not** prove that battle mechanics, damage formulas, ability triggers, save behavior, or gameplay are correct.
 
@@ -88,8 +91,9 @@ References:
 
 - pret/agbcc: https://github.com/pret/agbcc
 - mGBA scripting API: https://mgba.io/docs/scripting.html
-- mGBA command-line debugger and GDB remote support: https://manpages.debian.org/unstable/mgba-sdl/mgba.6.en.html
+- mGBA command-line debugger and GDB remote support: https://manpages.ubuntu.com/manpages/noble/man6/mgba.6.html
 - Ubuntu 24.04 mGBA SDL package: https://packages.ubuntu.com/noble/mgba-sdl
+- GBA cartridge header layout: https://mgba-emu.github.io/gbatek/#gba-cartridge-header
 - Ghidra headless analyzer: https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/RuntimeScripts/support/analyzeHeadlessREADME.md
 - Ghidra getting started: https://github.com/NationalSecurityAgency/ghidra/blob/master/GhidraDocs/GettingStarted.md
 

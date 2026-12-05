@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Validate the structural GBA header of a built Pokémon FireRed ROM.
 
-This checks file readability, the expected title/game code, the GBA fixed
-header byte, and the header complement checksum. It also records SHA-1 and
-SHA-256 for traceability. It does not prove gameplay correctness.
+This checks file readability, the expected title/game code/software revision,
+the GBA fixed header byte, and the header complement checksum. It also records
+SHA-1 and SHA-256 for traceability. It does not prove gameplay correctness.
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ TITLE_END = 0xAC
 GAME_CODE_START = 0xAC
 GAME_CODE_END = 0xB0
 FIXED_VALUE_OFFSET = 0xB2
+SOFTWARE_REVISION_OFFSET = 0xBC
 CHECKSUM_OFFSET = 0xBD
 
 
@@ -31,10 +32,13 @@ def validate_rom(
     rom_path: str | Path,
     expected_title: str = "POKEMON FIRE",
     expected_game_code: str = "BPRE",
+    expected_revision: int = 1,
 ) -> dict[str, Any]:
     path = Path(rom_path)
     if not path.is_file():
         raise RomValidationError(f"ROM file does not exist: {path}")
+    if not 0 <= expected_revision <= 0xFF:
+        raise ValueError("expected_revision must be between 0 and 255")
 
     sha1 = hashlib.sha1()
     sha256 = hashlib.sha256()
@@ -63,6 +67,7 @@ def validate_rom(
         raise RomValidationError("ROM title or game code is not valid ASCII") from exc
 
     fixed_value = header[FIXED_VALUE_OFFSET]
+    software_revision = header[SOFTWARE_REVISION_OFFSET]
     stored_checksum = header[CHECKSUM_OFFSET]
     calculated_checksum = (-(sum(header[TITLE_START:CHECKSUM_OFFSET]) + 0x19)) & 0xFF
 
@@ -76,6 +81,11 @@ def validate_rom(
     if fixed_value != 0x96:
         failures.append(
             f"GBA fixed header byte mismatch: expected 0x96, got 0x{fixed_value:02X}"
+        )
+    if software_revision != expected_revision:
+        failures.append(
+            "software revision mismatch: "
+            f"expected {expected_revision}, got {software_revision}"
         )
     if stored_checksum != calculated_checksum:
         failures.append(
@@ -92,6 +102,7 @@ def validate_rom(
         "size_bytes": size_bytes,
         "title": title,
         "game_code": game_code,
+        "software_revision": software_revision,
         "fixed_header_byte": f"0x{fixed_value:02X}",
         "header_checksum": f"0x{stored_checksum:02X}",
         "sha1": sha1.hexdigest(),
@@ -105,6 +116,12 @@ def main() -> int:
     parser.add_argument("--expected-title", default="POKEMON FIRE")
     parser.add_argument("--expected-game-code", default="BPRE")
     parser.add_argument(
+        "--expected-revision",
+        type=int,
+        default=1,
+        help="expected GBA software revision byte at offset 0xBC (default: 1)",
+    )
+    parser.add_argument(
         "--json-output",
         type=Path,
         help="optional path to write the validation report as JSON",
@@ -116,8 +133,9 @@ def main() -> int:
             args.rom,
             expected_title=args.expected_title,
             expected_game_code=args.expected_game_code,
+            expected_revision=args.expected_revision,
         )
-    except (OSError, RomValidationError) as exc:
+    except (OSError, RomValidationError, ValueError) as exc:
         print(f"ROM validation FAILED: {exc}", file=sys.stderr)
         return 1
 

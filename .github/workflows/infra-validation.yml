@@ -50,10 +50,10 @@ jobs:
             infra/scripts/bootstrap-agbcc.sh
             infra/scripts/check-environment.sh --require-agbcc
             make -j2 firered_rev1_modern
-            python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --json-output build/rom-validation/pokefirered_rev1_modern.json
+            python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --expected-revision 1 --json-output build/rom-validation/pokefirered_rev1_modern.json
             infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1_modern.gba
             make -j2 firered_rev1
-            python3 infra/scripts/verify_rom.py pokefirered_rev1.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --json-output build/rom-validation/pokefirered_rev1.json
+            python3 infra/scripts/verify_rom.py pokefirered_rev1.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --expected-revision 1 --json-output build/rom-validation/pokefirered_rev1.json
             infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1.gba
           '
 
@@ -66,4 +66,4 @@ jobs:
             pokefirered_rev1.gba
             build/rom-validation/*.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
