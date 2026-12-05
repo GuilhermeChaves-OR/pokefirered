@@ -1286,6 +1286,52 @@ static void ModulateDmgByType(u8 multiplier)
     }
 }
 
+
+// Calculate the net type matchup before applying any integer rounding.
+// A weakness and a resistance cancel each other, as in modern generations.
+static s8 GetTypeEffectivenessStage(u8 moveType, u8 type1, u8 type2, bool8 hasForesight, bool8 *isImmune)
+{
+    s32 i = 0;
+    s8 stage = 0;
+
+    *isImmune = FALSE;
+    while (TYPE_EFFECT_ATK_TYPE(i) != TYPE_ENDTABLE)
+    {
+        if (TYPE_EFFECT_ATK_TYPE(i) == TYPE_FORESIGHT)
+        {
+            if (hasForesight)
+                break;
+            i += 3;
+            continue;
+        }
+
+        if (TYPE_EFFECT_ATK_TYPE(i) == moveType)
+        {
+            if (TYPE_EFFECT_DEF_TYPE(i) == type1)
+            {
+                if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_NO_EFFECT)
+                    *isImmune = TRUE;
+                else if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_NOT_EFFECTIVE)
+                    stage--;
+                else if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_SUPER_EFFECTIVE)
+                    stage++;
+            }
+
+            if (type2 != type1 && TYPE_EFFECT_DEF_TYPE(i) == type2)
+            {
+                if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_NO_EFFECT)
+                    *isImmune = TRUE;
+                else if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_NOT_EFFECTIVE)
+                    stage--;
+                else if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_SUPER_EFFECTIVE)
+                    stage++;
+            }
+        }
+        i += 3;
+    }
+    return stage;
+}
+
 static bool8 TryLightningRod(void)
 {
     u8 moveType;
@@ -1363,26 +1409,25 @@ static void Cmd_typecalc(void)
     }
     else
     {
-        while (TYPE_EFFECT_ATK_TYPE(i) != TYPE_ENDTABLE)
+        bool8 isImmune;
+        s8 effectivenessStage = GetTypeEffectivenessStage(moveType,
+                                                          gBattleMons[gBattlerTarget].type1,
+                                                          gBattleMons[gBattlerTarget].type2,
+                                                          (gBattleMons[gBattlerTarget].status2 & STATUS2_FORESIGHT) != 0,
+                                                          &isImmune);
+        if (isImmune)
         {
-            if (TYPE_EFFECT_ATK_TYPE(i) == TYPE_FORESIGHT)
-            {
-                if (gBattleMons[gBattlerTarget].status2 & STATUS2_FORESIGHT)
-                    break;
-                i += 3;
-                continue;
-            }
-            else if (TYPE_EFFECT_ATK_TYPE(i) == moveType)
-            {
-                // check type1
-                if (TYPE_EFFECT_DEF_TYPE(i) == gBattleMons[gBattlerTarget].type1)
-                    ModulateDmgByType(TYPE_EFFECT_MULTIPLIER(i));
-                // check type2
-                if (TYPE_EFFECT_DEF_TYPE(i) == gBattleMons[gBattlerTarget].type2 &&
-                    gBattleMons[gBattlerTarget].type1 != gBattleMons[gBattlerTarget].type2)
-                    ModulateDmgByType(TYPE_EFFECT_MULTIPLIER(i));
-            }
-            i += 3;
+            ModulateDmgByType(TYPE_MUL_NO_EFFECT);
+        }
+        else if (effectivenessStage > 0)
+        {
+            for (i = 0; i < effectivenessStage; i++)
+                ModulateDmgByType(TYPE_MUL_SUPER_EFFECTIVE);
+        }
+        else
+        {
+            for (i = 0; i > effectivenessStage; i--)
+                ModulateDmgByType(TYPE_MUL_NOT_EFFECTIVE);
         }
     }
 
@@ -1541,27 +1586,25 @@ u8 TypeCalc(u16 move, u8 attacker, u8 defender)
     }
     else
     {
-        while (TYPE_EFFECT_ATK_TYPE(i) != TYPE_ENDTABLE)
+        bool8 isImmune;
+        s8 effectivenessStage = GetTypeEffectivenessStage(moveType,
+                                                          gBattleMons[defender].type1,
+                                                          gBattleMons[defender].type2,
+                                                          (gBattleMons[defender].status2 & STATUS2_FORESIGHT) != 0,
+                                                          &isImmune);
+        if (isImmune)
         {
-            if (TYPE_EFFECT_ATK_TYPE(i) == TYPE_FORESIGHT)
-            {
-                if (gBattleMons[defender].status2 & STATUS2_FORESIGHT)
-                    break;
-                i += 3;
-                continue;
-            }
-
-            else if (TYPE_EFFECT_ATK_TYPE(i) == moveType)
-            {
-                // check type1
-                if (TYPE_EFFECT_DEF_TYPE(i) == gBattleMons[defender].type1)
-                    ModulateDmgByType2(TYPE_EFFECT_MULTIPLIER(i), move, &flags);
-                // check type2
-                if (TYPE_EFFECT_DEF_TYPE(i) == gBattleMons[defender].type2 &&
-                    gBattleMons[defender].type1 != gBattleMons[defender].type2)
-                    ModulateDmgByType2(TYPE_EFFECT_MULTIPLIER(i), move, &flags);
-            }
-            i += 3;
+            ModulateDmgByType2(TYPE_MUL_NO_EFFECT, move, &flags);
+        }
+        else if (effectivenessStage > 0)
+        {
+            for (i = 0; i < effectivenessStage; i++)
+                ModulateDmgByType2(TYPE_MUL_SUPER_EFFECTIVE, move, &flags);
+        }
+        else
+        {
+            for (i = 0; i > effectivenessStage; i--)
+                ModulateDmgByType2(TYPE_MUL_NOT_EFFECTIVE, move, &flags);
         }
     }
 
@@ -1593,23 +1636,21 @@ u8 AI_TypeCalc(u16 move, u16 targetSpecies, u8 targetAbility)
     }
     else
     {
-        while (TYPE_EFFECT_ATK_TYPE(i) != TYPE_ENDTABLE)
+        bool8 isImmune;
+        s8 effectivenessStage = GetTypeEffectivenessStage(moveType, type1, type2, FALSE, &isImmune);
+        if (isImmune)
         {
-            if (TYPE_EFFECT_ATK_TYPE(i) == TYPE_FORESIGHT)
-            {
-                i += 3;
-                continue;
-            }
-            if (TYPE_EFFECT_ATK_TYPE(i) == moveType)
-            {
-                // check type1
-                if (TYPE_EFFECT_DEF_TYPE(i) == type1)
-                    ModulateDmgByType2(TYPE_EFFECT_MULTIPLIER(i), move, &flags);
-                // check type2
-                if (TYPE_EFFECT_DEF_TYPE(i) == type2 && type1 != type2)
-                    ModulateDmgByType2(TYPE_EFFECT_MULTIPLIER(i), move, &flags);
-            }
-            i += 3;
+            ModulateDmgByType2(TYPE_MUL_NO_EFFECT, move, &flags);
+        }
+        else if (effectivenessStage > 0)
+        {
+            for (i = 0; i < effectivenessStage; i++)
+                ModulateDmgByType2(TYPE_MUL_SUPER_EFFECTIVE, move, &flags);
+        }
+        else
+        {
+            for (i = 0; i > effectivenessStage; i--)
+                ModulateDmgByType2(TYPE_MUL_NOT_EFFECTIVE, move, &flags);
         }
     }
     if (targetAbility == ABILITY_WONDER_GUARD
