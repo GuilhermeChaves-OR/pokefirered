@@ -1277,16 +1277,11 @@ static void ApplyNetTypeEffectiveness(u16 move, s8 stage, bool8 isImmune, u8 *fl
     switch (stage)
     {
     case -2:
-        // 0.25x, with fixed-point half-down rounding.
-        gBattleMoveDamage = (gBattleMoveDamage + 1) / 4;
-        if (gBattleMoveDamage == 0)
-            gBattleMoveDamage = 1;
-        *flags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        break;
     case -1:
-        gBattleMoveDamage /= 2;
-        if (gBattleMoveDamage == 0)
-            gBattleMoveDamage = 1;
+        // Apply one 0.5x step per resisting type, truncating after each step.
+        // Do not force 1 HP here; the minimum-damage check occurs after final modifiers.
+        for (s8 i = 0; i > stage; i--)
+            gBattleMoveDamage /= 2;
         *flags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
         break;
     case 1:
@@ -1614,8 +1609,6 @@ static inline void ApplyRandomDmgMultiplier(void)
     {
         gBattleMoveDamage *= randPercent;
         gBattleMoveDamage /= 100;
-        if (gBattleMoveDamage == 0)
-            gBattleMoveDamage = 1;
     }
 }
 
@@ -1629,7 +1622,7 @@ static void ApplyPostTypeDamageModifiers(void)
     u8 moveType;
     u16 sideStatus;
 
-    if (gBattleMoveDamage <= 0 || (gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
+    if (gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
         return;
 
     GET_MOVE_TYPE(gCurrentMove, moveType);
