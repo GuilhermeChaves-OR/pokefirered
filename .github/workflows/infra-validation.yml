@@ -51,6 +51,7 @@ jobs:
             infra/scripts/bootstrap-agbcc.sh
             infra/scripts/check-environment.sh --require-agbcc
             make -j2 DINFO=1 firered_rev1_modern
+            mkdir -p build/rom-validation
             arm-none-eabi-nm pokefirered_rev1_modern.elf > build/rom-validation/modern-symbols.txt
             grep -q "CalculateBaseDamage" build/rom-validation/modern-symbols.txt
             python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --expected-revision 1 --json-output build/rom-validation/pokefirered_rev1_modern.json
