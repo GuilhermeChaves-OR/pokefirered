@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-if (($# < 1 || $# > 2)); then
-    echo "Usage: $0 ROM_PATH [GDB_PORT]" >&2
+if (($# != 1)); then
+    echo "Usage: $0 ROM_PATH" >&2
     exit 2
 fi
 
 ROM_PATH="$(realpath -- "$1")"
-GDB_PORT="${2:-${MGBA_GDB_PORT:-2345}}"
+GDB_PORT=2345
 MGBA_BIN="${MGBA_BIN:-/usr/games/mgba}"
 GDB_BIN="${GDB_BIN:-gdb-multiarch}"
 STARTUP_TIMEOUT="${MGBA_STARTUP_TIMEOUT:-20}"
@@ -23,10 +23,6 @@ fi
 if ! command -v "$GDB_BIN" >/dev/null 2>&1; then
     echo "ERROR: GDB client not found: $GDB_BIN" >&2
     exit 1
-fi
-if ! [[ "$GDB_PORT" =~ ^[0-9]+$ ]] || ((GDB_PORT < 1 || GDB_PORT > 65535)); then
-    echo "ERROR: invalid TCP port: $GDB_PORT" >&2
-    exit 2
 fi
 
 TMP_DIR="$(mktemp -d)"
@@ -46,8 +42,8 @@ trap cleanup EXIT INT TERM
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-dummy}"
 export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"
 
-echo "Starting mGBA SDL frontend with GDB remote on port $GDB_PORT..."
-"$MGBA_BIN" -g -C "debugger.gdb.port=$GDB_PORT" "$ROM_PATH" >"$MGBA_LOG" 2>&1 &
+echo "Starting mGBA SDL frontend with its default GDB remote port ($GDB_PORT)..."
+"$MGBA_BIN" -g "$ROM_PATH" >"$MGBA_LOG" 2>&1 &
 MGBA_PID=$!
 
 deadline=$((SECONDS + STARTUP_TIMEOUT))
@@ -61,6 +57,7 @@ while ((SECONDS < deadline)); do
     fi
 
     if timeout 8 "$GDB_BIN" -q -nx -batch \
+        -ex "set architecture armv4t" \
         -ex "set pagination off" \
         -ex "target remote 127.0.0.1:$GDB_PORT" \
         -ex "info registers" \
