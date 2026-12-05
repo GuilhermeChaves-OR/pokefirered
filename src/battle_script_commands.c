@@ -1252,39 +1252,52 @@ void AI_CalcDmg(u8 attacker, u8 defender)
         gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
 }
 
-static void ModulateDmgByType(u8 multiplier)
+// Applies the net effectiveness for both defending types in one operation.
+// This avoids extra integer rounding for a 4x resistance (0.25x multiplier).
+static void ApplyNetTypeEffectiveness(u16 move, s8 stage, bool8 isImmune, u8 *flags)
 {
-    gBattleMoveDamage = gBattleMoveDamage * multiplier / 10;
-    if (gBattleMoveDamage == 0 && multiplier != 0)
-        gBattleMoveDamage = 1;
+    *flags &= ~(MOVE_RESULT_NOT_VERY_EFFECTIVE | MOVE_RESULT_SUPER_EFFECTIVE);
 
-    switch (multiplier)
+    if (isImmune)
     {
-    case TYPE_MUL_NO_EFFECT:
-        gMoveResultFlags |= MOVE_RESULT_DOESNT_AFFECT_FOE;
-        gMoveResultFlags &= ~MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        gMoveResultFlags &= ~MOVE_RESULT_SUPER_EFFECTIVE;
+        gBattleMoveDamage = 0;
+        *flags |= MOVE_RESULT_DOESNT_AFFECT_FOE;
+        return;
+    }
+
+    if (gBattleMoves[move].power == 0)
+        return;
+
+    *flags &= ~MOVE_RESULT_DOESNT_AFFECT_FOE;
+
+    switch (stage)
+    {
+    case -2:
+        // 0.25x, with fixed-point half-down rounding.
+        gBattleMoveDamage = (gBattleMoveDamage + 1) / 4;
+        if (gBattleMoveDamage == 0)
+            gBattleMoveDamage = 1;
+        *flags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
         break;
-    case TYPE_MUL_NOT_EFFECTIVE:
-        if (gBattleMoves[gCurrentMove].power && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
-        {
-            if (gMoveResultFlags & MOVE_RESULT_SUPER_EFFECTIVE)
-                gMoveResultFlags &= ~MOVE_RESULT_SUPER_EFFECTIVE;
-            else
-                gMoveResultFlags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        }
+    case -1:
+        gBattleMoveDamage /= 2;
+        if (gBattleMoveDamage == 0)
+            gBattleMoveDamage = 1;
+        *flags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
         break;
-    case TYPE_MUL_SUPER_EFFECTIVE:
-        if (gBattleMoves[gCurrentMove].power && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
-        {
-            if (gMoveResultFlags & MOVE_RESULT_NOT_VERY_EFFECTIVE)
-                gMoveResultFlags &= ~MOVE_RESULT_NOT_VERY_EFFECTIVE;
-            else
-                gMoveResultFlags |= MOVE_RESULT_SUPER_EFFECTIVE;
-        }
+    case 1:
+        gBattleMoveDamage *= 2;
+        *flags |= MOVE_RESULT_SUPER_EFFECTIVE;
+        break;
+    case 2:
+        gBattleMoveDamage *= 4;
+        *flags |= MOVE_RESULT_SUPER_EFFECTIVE;
+        break;
+    default:
         break;
     }
 }
+
 
 
 // Calculate the net type matchup before applying any integer rounding.
@@ -1415,20 +1428,7 @@ static void Cmd_typecalc(void)
                                                           gBattleMons[gBattlerTarget].type2,
                                                           (gBattleMons[gBattlerTarget].status2 & STATUS2_FORESIGHT) != 0,
                                                           &isImmune);
-        if (isImmune)
-        {
-            ModulateDmgByType(TYPE_MUL_NO_EFFECT);
-        }
-        else if (effectivenessStage > 0)
-        {
-            for (i = 0; i < effectivenessStage; i++)
-                ModulateDmgByType(TYPE_MUL_SUPER_EFFECTIVE);
-        }
-        else
-        {
-            for (i = 0; i > effectivenessStage; i--)
-                ModulateDmgByType(TYPE_MUL_NOT_EFFECTIVE);
-        }
+        ApplyNetTypeEffectiveness(gCurrentMove, effectivenessStage, isImmune, &gMoveResultFlags);
     }
 
     if (gBattleMons[gBattlerTarget].ability == ABILITY_WONDER_GUARD
@@ -1527,40 +1527,6 @@ static void CheckWonderGuardAndLevitate(void)
     }
 }
 
-// Same as ModulateDmgByType except different arguments
-static void ModulateDmgByType2(u8 multiplier, u16 move, u8 *flags)
-{
-    gBattleMoveDamage = gBattleMoveDamage * multiplier / 10;
-    if (gBattleMoveDamage == 0 && multiplier != 0)
-        gBattleMoveDamage = 1;
-
-    switch (multiplier)
-    {
-    case TYPE_MUL_NO_EFFECT:
-        *flags |= MOVE_RESULT_DOESNT_AFFECT_FOE;
-        *flags &= ~MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        *flags &= ~MOVE_RESULT_SUPER_EFFECTIVE;
-        break;
-    case TYPE_MUL_NOT_EFFECTIVE:
-        if (gBattleMoves[move].power && !(*flags & MOVE_RESULT_NO_EFFECT))
-        {
-            if (*flags & MOVE_RESULT_SUPER_EFFECTIVE)
-                *flags &= ~MOVE_RESULT_SUPER_EFFECTIVE;
-            else
-                *flags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        }
-        break;
-    case TYPE_MUL_SUPER_EFFECTIVE:
-        if (gBattleMoves[move].power && !(*flags & MOVE_RESULT_NO_EFFECT))
-        {
-            if (*flags & MOVE_RESULT_NOT_VERY_EFFECTIVE)
-                *flags &= ~MOVE_RESULT_NOT_VERY_EFFECTIVE;
-            else
-                *flags |= MOVE_RESULT_SUPER_EFFECTIVE;
-        }
-        break;
-    }
-}
 
 u8 TypeCalc(u16 move, u8 attacker, u8 defender)
 {
@@ -1592,20 +1558,7 @@ u8 TypeCalc(u16 move, u8 attacker, u8 defender)
                                                           gBattleMons[defender].type2,
                                                           (gBattleMons[defender].status2 & STATUS2_FORESIGHT) != 0,
                                                           &isImmune);
-        if (isImmune)
-        {
-            ModulateDmgByType2(TYPE_MUL_NO_EFFECT, move, &flags);
-        }
-        else if (effectivenessStage > 0)
-        {
-            for (i = 0; i < effectivenessStage; i++)
-                ModulateDmgByType2(TYPE_MUL_SUPER_EFFECTIVE, move, &flags);
-        }
-        else
-        {
-            for (i = 0; i > effectivenessStage; i--)
-                ModulateDmgByType2(TYPE_MUL_NOT_EFFECTIVE, move, &flags);
-        }
+        ApplyNetTypeEffectiveness(move, effectivenessStage, isImmune, &flags);
     }
 
     if (gBattleMons[defender].ability == ABILITY_WONDER_GUARD && !(flags & MOVE_RESULT_MISSED)
@@ -1638,20 +1591,7 @@ u8 AI_TypeCalc(u16 move, u16 targetSpecies, u8 targetAbility)
     {
         bool8 isImmune;
         s8 effectivenessStage = GetTypeEffectivenessStage(moveType, type1, type2, FALSE, &isImmune);
-        if (isImmune)
-        {
-            ModulateDmgByType2(TYPE_MUL_NO_EFFECT, move, &flags);
-        }
-        else if (effectivenessStage > 0)
-        {
-            for (i = 0; i < effectivenessStage; i++)
-                ModulateDmgByType2(TYPE_MUL_SUPER_EFFECTIVE, move, &flags);
-        }
-        else
-        {
-            for (i = 0; i > effectivenessStage; i--)
-                ModulateDmgByType2(TYPE_MUL_NOT_EFFECTIVE, move, &flags);
-        }
+        ApplyNetTypeEffectiveness(move, effectivenessStage, isImmune, &flags);
     }
     if (targetAbility == ABILITY_WONDER_GUARD
      && (!(flags & MOVE_RESULT_SUPER_EFFECTIVE) || ((flags & (MOVE_RESULT_SUPER_EFFECTIVE | MOVE_RESULT_NOT_VERY_EFFECTIVE)) == (MOVE_RESULT_SUPER_EFFECTIVE | MOVE_RESULT_NOT_VERY_EFFECTIVE)))
