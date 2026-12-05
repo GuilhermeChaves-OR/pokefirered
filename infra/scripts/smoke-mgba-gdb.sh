@@ -9,7 +9,12 @@ fi
 ROM_PATH="$(realpath -- "$1")"
 ELF_PATH=""
 if (($# == 2)); then
-    ELF_PATH="$(realpath -- "$2")"
+    ELF_PATH="$2"
+    if [[ ! -f "$ELF_PATH" ]]; then
+        echo "ERROR: ELF with debug symbols not found: $ELF_PATH" >&2
+        exit 1
+    fi
+    ELF_PATH="$(realpath -- "$ELF_PATH")"
 fi
 
 GDB_PORT=2345
@@ -19,10 +24,6 @@ STARTUP_TIMEOUT="${MGBA_STARTUP_TIMEOUT:-20}"
 
 if [[ ! -f "$ROM_PATH" ]]; then
     echo "ERROR: ROM not found: $ROM_PATH" >&2
-    exit 1
-fi
-if [[ -n "$ELF_PATH" && ! -f "$ELF_PATH" ]]; then
-    echo "ERROR: ELF with debug symbols not found: $ELF_PATH" >&2
     exit 1
 fi
 if [[ ! -x "$MGBA_BIN" ]]; then

@@ -71,6 +71,21 @@ def test_smoke_script_connects_and_resolves_debug_symbol(tmp_path: Path) -> None
     assert "PASS: GDB resolved CalculateBaseDamage" in result.stdout
 
 
+def test_smoke_script_fails_when_debug_symbol_is_not_resolved(tmp_path: Path) -> None:
+    result = run_smoke(
+        tmp_path,
+        mgba_body="#!/bin/sh\nexec sleep 30\n",
+        gdb_body=(
+            "#!/bin/sh\n"
+            "printf 'r0             0x0\\npc             0x08000000\\ncpsr           0x1f\\n'\n"
+            "printf 'No symbol \\"CalculateBaseDamage\\" in current context.\\n'\n"
+        ),
+    )
+
+    assert result.returncode == 1
+    assert "CalculateBaseDamage was not resolved" in result.stderr
+
+
 def test_smoke_script_supports_register_only_mode(tmp_path: Path) -> None:
     result = run_smoke(
         tmp_path,
@@ -125,3 +140,21 @@ def test_smoke_script_rejects_missing_elf(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "ELF with debug symbols not found" in result.stderr
+
+
+def test_smoke_script_rejects_missing_rom(tmp_path: Path) -> None:
+    env = os.environ.copy()
+    env["MGBA_BIN"] = "/bin/true"
+    env["GDB_BIN"] = "/bin/true"
+
+    result = subprocess.run(
+        [str(SCRIPT), str(tmp_path / "missing.gba")],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=5,
+    )
+
+    assert result.returncode == 1
+    assert "ROM not found" in result.stderr
