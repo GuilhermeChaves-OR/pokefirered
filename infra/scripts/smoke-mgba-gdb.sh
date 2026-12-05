@@ -22,6 +22,8 @@ GDB_PORT_HEX=0929
 MGBA_BIN="${MGBA_BIN:-/usr/games/mgba}"
 GDB_BIN="${GDB_BIN:-gdb-multiarch}"
 STARTUP_TIMEOUT="${MGBA_STARTUP_TIMEOUT:-30}"
+CONNECT_TIMEOUT="${MGBA_GDB_CONNECT_TIMEOUT:-15}"
+SKIP_PORT_CHECK="${MGBA_SKIP_GDB_PORT_CHECK:-0}"
 HEADLESS_MODE="${MGBA_HEADLESS_MODE:-xvfb}"
 DEBUG_SYMBOLS=(CalculateBaseDamage gBattleMoveDamage gBattleMons gBattleScripting)
 
@@ -118,34 +120,31 @@ if [[ -n "$ELF_PATH" ]]; then
 fi
 gdb_args+=(-ex "detach")
 
+# Wait until the mGBA GDB stub is listening before starting GDB.
+# The stub is single-client; repeated short-lived GDB attempts can poison the session.
+gdb_port_is_listening() {
+    awk -v port=":0929" '$2 ~ (port "$") && $4 == "0A" { found = 1 } END { exit !found }' \
+        /proc/net/tcp /proc/net/tcp6 2>/dev/null
+}
+
 deadline=$((SECONDS + STARTUP_TIMEOUT))
-connected=0
-
-while ((SECONDS < deadline)); do
+while [[ "$SKIP_PORT_CHECK" != "1" ]] && ! gdb_port_is_listening; do
     if ! kill -0 "$MGBA_PID" 2>/dev/null; then
-        echo "ERROR: mGBA launcher exited before accepting a debugger connection." >&2
+        echo "ERROR: mGBA exited before opening GDB port $GDB_PORT." >&2
         dump_diagnostics
         exit 1
     fi
-
-    process_state="$(ps -o stat= -p "$MGBA_PID" 2>/dev/null | tr -d '[:space:]' || true)"
-    if [[ "$process_state" == Z* || "$process_state" == X* ]]; then
-        echo "ERROR: mGBA launcher became a zombie/exited process before GDB connected." >&2
+    if ((SECONDS >= deadline)); then
+        echo "ERROR: mGBA did not open GDB port $GDB_PORT within ${STARTUP_TIMEOUT}s." >&2
         dump_diagnostics
         exit 1
     fi
-
-    # Retry the actual GDB handshake. This is both more reliable than probing
-    # /proc first (which can race with server startup) and testable with mocks.
-    if timeout 2 "$GDB_BIN" "${gdb_args[@]}" >"$GDB_LOG" 2>&1; then
-        connected=1
-        break
-    fi
-    sleep 0.5
+    sleep 0.25
 done
 
-if ((connected == 0)); then
-    echo "ERROR: GDB could not attach to mGBA on port $GDB_PORT within ${STARTUP_TIMEOUT}s." >&2
+echo "Starting one GDB session with a ${CONNECT_TIMEOUT}s connection timeout..."
+if ! timeout --signal=TERM --kill-after=2 "$CONNECT_TIMEOUT" "$GDB_BIN" "${gdb_args[@]}" >"$GDB_LOG" 2>&1; then
+    echo "ERROR: GDB failed to complete its connection to mGBA on port $GDB_PORT." >&2
     dump_diagnostics
     exit 1
 fi
