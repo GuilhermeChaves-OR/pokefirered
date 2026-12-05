@@ -2553,9 +2553,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
                 damage /= 2;
         }
 
-        // Moves hitting both targets do half damage in double battles
-        if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && gBattleMoves[move].target == MOVE_TARGET_BOTH && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
-            damage /= 2;
 
         // Moves always do at least 1 damage.
         if (damage == 0)
@@ -2624,14 +2621,17 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
                 damage /= 2;
         }
 
-        // Moves hitting both targets do half damage in double battles
-        if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && gBattleMoves[move].target == MOVE_TARGET_BOTH && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
-            damage /= 2;
 
     }
 
     // Apply the base formula's +2 before weather and Flash Fire modifiers.
     damage += 2;
+
+    // Modern spread modifier: 0.75x when a move hits both opposing targets.
+    if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
+     && gBattleMoves[move].target == MOVE_TARGET_BOTH
+     && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
+        damage = (3 * damage + 1) / 4; // Round to nearest, with exact halves rounded down.
 
     // Apply weather modifiers to both physical and special damage.
     // Weather effects are negated by Cloud Nine and Air Lock.
