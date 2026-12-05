@@ -61,7 +61,7 @@ def test_smoke_script_connects_and_resolves_debug_symbol(tmp_path: Path) -> None
         gdb_body=(
             "#!/bin/sh\n"
             "printf 'r0             0x0\\npc             0x08000000\\ncpsr           0x1f\\n'\n"
-            "printf 'Symbol \\"CalculateBaseDamage\\" is a function at address 0x08012345.\\n'\n"
+            "printf 'Symbol \"CalculateBaseDamage\" is a function at address 0x08012345.\\n'\n"
         ),
     )
 
@@ -78,7 +78,7 @@ def test_smoke_script_fails_when_debug_symbol_is_not_resolved(tmp_path: Path) ->
         gdb_body=(
             "#!/bin/sh\n"
             "printf 'r0             0x0\\npc             0x08000000\\ncpsr           0x1f\\n'\n"
-            "printf 'No symbol \\"CalculateBaseDamage\\" in current context.\\n'\n"
+            "printf 'No symbol \"CalculateBaseDamage\" in current context.\\n'\n"
         ),
     )
 
