@@ -19,7 +19,7 @@ done
 
 required_commands=(
     git make gcc g++ perl python3 pkg-config gdb-multiarch
-    arm-none-eabi-gcc arm-none-eabi-cpp arm-none-eabi-as
+    arm-none-eabi-gcc arm-none-eabi-cpp arm-none-eabi-as arm-none-eabi-ar
     arm-none-eabi-ld arm-none-eabi-objcopy arm-none-eabi-objdump
 )
 
