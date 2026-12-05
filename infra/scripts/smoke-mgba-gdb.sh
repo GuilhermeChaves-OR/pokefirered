@@ -20,7 +20,8 @@ fi
 GDB_PORT=2345
 MGBA_BIN="${MGBA_BIN:-/usr/games/mgba}"
 GDB_BIN="${GDB_BIN:-gdb-multiarch}"
-STARTUP_TIMEOUT="${MGBA_STARTUP_TIMEOUT:-20}"
+STARTUP_TIMEOUT="${MGBA_STARTUP_TIMEOUT:-30}"
+HEADLESS_MODE="${MGBA_HEADLESS_MODE:-xvfb}"
 DEBUG_SYMBOLS=(CalculateBaseDamage gBattleMoveDamage gBattleMons gBattleScripting)
 
 if [[ ! -f "$ROM_PATH" ]]; then
@@ -36,6 +37,26 @@ if ! command -v "$GDB_BIN" >/dev/null 2>&1; then
     exit 1
 fi
 
+launcher=()
+case "$HEADLESS_MODE" in
+    xvfb)
+        if ! command -v xvfb-run >/dev/null 2>&1; then
+            echo "ERROR: xvfb-run is required for MGBA_HEADLESS_MODE=xvfb." >&2
+            echo "Install xvfb and xauth, or explicitly set MGBA_HEADLESS_MODE=dummy." >&2
+            exit 1
+        fi
+        launcher=(xvfb-run -a --server-args="-screen 0 1024x768x24")
+        ;;
+    dummy)
+        export SDL_VIDEODRIVER=dummy
+        ;;
+    *)
+        echo "ERROR: unsupported MGBA_HEADLESS_MODE: $HEADLESS_MODE (use xvfb or dummy)." >&2
+        exit 2
+        ;;
+esac
+export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"
+
 TMP_DIR="$(mktemp -d)"
 MGBA_LOG="$TMP_DIR/mgba.log"
 GDB_LOG="$TMP_DIR/gdb.log"
@@ -50,11 +71,8 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-dummy}"
-export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"
-
-echo "Starting mGBA SDL frontend with its default GDB remote port ($GDB_PORT)..."
-"$MGBA_BIN" -g "$ROM_PATH" >"$MGBA_LOG" 2>&1 &
+echo "Starting mGBA SDL frontend in $HEADLESS_MODE mode with GDB remote port $GDB_PORT..."
+"${launcher[@]}" "$MGBA_BIN" -g "$ROM_PATH" >"$MGBA_LOG" 2>&1 &
 MGBA_PID=$!
 
 gdb_args=(
@@ -84,6 +102,7 @@ connected=0
 while ((SECONDS < deadline)); do
     if ! kill -0 "$MGBA_PID" 2>/dev/null; then
         echo "ERROR: mGBA exited before accepting a debugger connection." >&2
+        echo "--- mGBA log ---" >&2
         cat "$MGBA_LOG" >&2
         exit 1
     fi
