@@ -10,6 +10,19 @@ SCRIPT = (
     / "smoke-mgba-gdb.sh"
 )
 
+REGISTER_OUTPUT = (
+    "r0             0x0\n"
+    "pc             0x08000000\n"
+    "cpsr           0x1f\n"
+)
+
+SYMBOL_OUTPUT = (
+    'Symbol "CalculateBaseDamage" is a function at address 0x08012345.\n'
+    'Symbol "gBattleMoveDamage" is static storage at address 0x02037000.\n'
+    'Symbol "gBattleMons" is static storage at address 0x02037010.\n'
+    'Symbol "gBattleScripting" is static storage at address 0x02038000.\n'
+)
+
 
 def write_executable(path: Path, content: str) -> Path:
     path.write_text(content, encoding="utf-8")
@@ -54,36 +67,40 @@ def run_smoke(
     )
 
 
-def test_smoke_script_connects_and_resolves_debug_symbol(tmp_path: Path) -> None:
+def test_smoke_script_connects_and_resolves_all_battle_symbols(tmp_path: Path) -> None:
     result = run_smoke(
         tmp_path,
         mgba_body="#!/bin/sh\nexec sleep 30\n",
         gdb_body=(
             "#!/bin/sh\n"
-            "printf 'r0             0x0\\npc             0x08000000\\ncpsr           0x1f\\n'\n"
-            "printf 'Symbol \"CalculateBaseDamage\" is a function at address 0x08012345.\\n'\n"
+            f"printf '%s' '{REGISTER_OUTPUT}'\n"
+            f"printf '%s' '{SYMBOL_OUTPUT}'\n"
         ),
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS: mGBA loaded the ROM" in result.stdout
     assert "PASS: GDB returned ARM register state" in result.stdout
-    assert "PASS: GDB resolved CalculateBaseDamage" in result.stdout
+    assert "PASS: GDB resolved all required battle debug symbols" in result.stdout
 
 
-def test_smoke_script_fails_when_debug_symbol_is_not_resolved(tmp_path: Path) -> None:
+def test_smoke_script_fails_when_one_battle_symbol_is_missing(tmp_path: Path) -> None:
+    partial_symbols = SYMBOL_OUTPUT.replace(
+        'Symbol "gBattleScripting" is static storage at address 0x02038000.\n',
+        "",
+    )
     result = run_smoke(
         tmp_path,
         mgba_body="#!/bin/sh\nexec sleep 30\n",
         gdb_body=(
             "#!/bin/sh\n"
-            "printf 'r0             0x0\\npc             0x08000000\\ncpsr           0x1f\\n'\n"
-            "printf 'No symbol \"CalculateBaseDamage\" in current context.\\n'\n"
+            f"printf '%s' '{REGISTER_OUTPUT}'\n"
+            f"printf '%s' '{partial_symbols}'\n"
         ),
     )
 
     assert result.returncode == 1
-    assert "CalculateBaseDamage was not resolved" in result.stderr
+    assert "required debug symbol: gBattleScripting" in result.stderr
 
 
 def test_smoke_script_supports_register_only_mode(tmp_path: Path) -> None:
@@ -93,13 +110,13 @@ def test_smoke_script_supports_register_only_mode(tmp_path: Path) -> None:
         mgba_body="#!/bin/sh\nexec sleep 30\n",
         gdb_body=(
             "#!/bin/sh\n"
-            "printf 'r0             0x0\\npc             0x08000000\\ncpsr           0x1f\\n'\n"
+            f"printf '%s' '{REGISTER_OUTPUT}'\n"
         ),
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "PASS: GDB returned ARM register state" in result.stdout
-    assert "resolved CalculateBaseDamage" not in result.stdout
+    assert "resolved all required battle debug symbols" not in result.stdout
 
 
 def test_smoke_script_rejects_missing_emulator(tmp_path: Path) -> None:

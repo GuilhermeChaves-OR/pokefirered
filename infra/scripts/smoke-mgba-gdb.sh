@@ -18,9 +18,10 @@ if (($# == 2)); then
 fi
 
 GDB_PORT=2345
-MGBA_BIN="${MGBA_BIN:-/usr/games/mgba}"
-GDB_BIN="${GDB_BIN:-gdb-multiarch}"
-STARTUP_TIMEOUT="${MGBA_STARTUP_TIMEOUT:-20}"
+MGBA_BIN="\${MGBA_BIN:-/usr/games/mgba}"
+GDB_BIN="\${GDB_BIN:-gdb-multiarch}"
+STARTUP_TIMEOUT="\${MGBA_STARTUP_TIMEOUT:-20}"
+DEBUG_SYMBOLS=(CalculateBaseDamage gBattleMoveDamage gBattleMons gBattleScripting)
 
 if [[ ! -f "$ROM_PATH" ]]; then
     echo "ERROR: ROM not found: $ROM_PATH" >&2
@@ -49,8 +50,8 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-dummy}"
-export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"
+export SDL_VIDEODRIVER="\${SDL_VIDEODRIVER:-dummy}"
+export SDL_AUDIODRIVER="\${SDL_AUDIODRIVER:-dummy}"
 
 echo "Starting mGBA SDL frontend with its default GDB remote port ($GDB_PORT)..."
 "$MGBA_BIN" -g "$ROM_PATH" >"$MGBA_LOG" 2>&1 &
@@ -71,7 +72,9 @@ gdb_args+=(
     -ex "info registers"
 )
 if [[ -n "$ELF_PATH" ]]; then
-    gdb_args+=(-ex "info address CalculateBaseDamage")
+    for symbol in "\${DEBUG_SYMBOLS[@]}"; do
+        gdb_args+=(-ex "info address $symbol")
+    done
 fi
 gdb_args+=(-ex "detach")
 
@@ -85,7 +88,7 @@ while ((SECONDS < deadline)); do
         exit 1
     fi
 
-    if timeout 5 "$GDB_BIN" "${gdb_args[@]}" >"$GDB_LOG" 2>&1; then
+    if timeout 5 "$GDB_BIN" "\${gdb_args[@]}" >"$GDB_LOG" 2>&1; then
         connected=1
         break
     fi
@@ -93,7 +96,7 @@ while ((SECONDS < deadline)); do
 done
 
 if ((connected == 0)); then
-    echo "ERROR: GDB could not attach to mGBA within ${STARTUP_TIMEOUT}s." >&2
+    echo "ERROR: GDB could not attach to mGBA within \${STARTUP_TIMEOUT}s." >&2
     echo "--- mGBA log ---" >&2
     cat "$MGBA_LOG" >&2
     echo "--- GDB log ---" >&2
@@ -107,14 +110,18 @@ if ! grep -Eq '(^|[[:space:]])(r0|pc|cpsr)([[:space:]]|$)' "$GDB_LOG"; then
     exit 1
 fi
 
-if [[ -n "$ELF_PATH" ]] && ! grep -Eq 'CalculateBaseDamage.*(0x[0-9a-fA-F]+|function)' "$GDB_LOG"; then
-    echo "ERROR: GDB connected, but CalculateBaseDamage was not resolved from the ELF." >&2
-    cat "$GDB_LOG" >&2
-    exit 1
+if [[ -n "$ELF_PATH" ]]; then
+    for symbol in "\${DEBUG_SYMBOLS[@]}"; do
+        if ! grep -Eq "\${symbol}.*(0x[0-9a-fA-F]+|function|static storage)" "$GDB_LOG"; then
+            echo "ERROR: GDB could not resolve required debug symbol: $symbol" >&2
+            cat "$GDB_LOG" >&2
+            exit 1
+        fi
+    done
 fi
 
 echo "PASS: mGBA loaded the ROM and accepted a GDB remote session."
 echo "PASS: GDB returned ARM register state."
 if [[ -n "$ELF_PATH" ]]; then
-    echo "PASS: GDB resolved CalculateBaseDamage from the debug ELF."
+    echo "PASS: GDB resolved all required battle debug symbols."
 fi

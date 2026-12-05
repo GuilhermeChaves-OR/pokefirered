@@ -55,7 +55,7 @@ The software revision is distinct from the GBA header complement checksum: the c
 
 ## Emulator startup and debugger smoke test
 
-The container installs Ubuntu 24.04's `mgba-sdl` package (mGBA 0.10.2 in Ubuntu Noble). Its SDL frontend is available at `/usr/games/mgba`. The infrastructure smoke test runs it with SDL's dummy video/audio drivers, starts the GDB remote stub, connects with `gdb-multiarch`, reads ARM registers, and shuts the emulator down. For the modern build, it also loads the matching ELF with debug information and confirms that GDB resolves the `CalculateBaseDamage` symbol.
+The container installs Ubuntu 24.04's `mgba-sdl` package (mGBA 0.10.2 in Ubuntu Noble). Its SDL frontend is available at `/usr/games/mgba`. The infrastructure smoke test runs it with SDL's dummy video/audio drivers, starts the GDB remote stub, connects with `gdb-multiarch`, reads ARM registers, and shuts the emulator down. For the modern build, it also loads the matching ELF with debug information and confirms that GDB resolves `CalculateBaseDamage`, `gBattleMoveDamage`, `gBattleMons`, and `gBattleScripting`.
 
 Run:
 
