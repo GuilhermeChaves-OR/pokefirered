@@ -18,6 +18,7 @@ if (($# == 2)); then
 fi
 
 GDB_PORT=2345
+GDB_PORT_HEX=0929
 MGBA_BIN="${MGBA_BIN:-/usr/games/mgba}"
 GDB_BIN="${GDB_BIN:-gdb-multiarch}"
 STARTUP_TIMEOUT="${MGBA_STARTUP_TIMEOUT:-30}"
@@ -59,6 +60,7 @@ export SDL_AUDIODRIVER="${SDL_AUDIODRIVER:-dummy}"
 
 TMP_DIR="$(mktemp -d)"
 MGBA_LOG="$TMP_DIR/mgba.log"
+MGBA_HELP="$TMP_DIR/mgba-help.txt"
 GDB_LOG="$TMP_DIR/gdb.log"
 MGBA_PID=""
 
@@ -71,8 +73,39 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+# Fail early if this package was built without mGBA's optional GDB stub.
+"$MGBA_BIN" --help >"$MGBA_HELP" 2>&1 || true
+if ! grep -Eq -- '(^|[[:space:]])-g([,[:space:]]|$)|--gdb' "$MGBA_HELP"; then
+    echo "ERROR: this mGBA executable does not advertise GDB-stub support (-g/--gdb)." >&2
+    echo "--- mGBA help ---" >&2
+    cat "$MGBA_HELP" >&2
+    exit 1
+fi
+
+# /proc/net/tcp reports LISTEN as state 0A; 2345 decimal is 0929 hex.
+gdb_port_is_listening() {
+    awk -v port=":$GDB_PORT_HEX" '$2 ~ (port "$") && $4 == "0A" { found = 1 } END { exit !found }' \
+        /proc/net/tcp /proc/net/tcp6 2>/dev/null
+}
+
+dump_diagnostics() {
+    echo "--- mGBA process ---" >&2
+    if [[ -n "$MGBA_PID" ]]; then
+        ps -o pid,ppid,stat,args -p "$MGBA_PID" >&2 || true
+        ps -eo pid,ppid,stat,args | grep -E '[m]gba|[X]vfb' >&2 || true
+    fi
+    echo "--- TCP listeners on GDB port $GDB_PORT ---" >&2
+    awk -v port=":$GDB_PORT_HEX" 'NR == 1 || $2 ~ (port "$")' /proc/net/tcp /proc/net/tcp6 >&2 || true
+    echo "--- mGBA log ---" >&2
+    cat "$MGBA_LOG" >&2
+    echo "--- mGBA help ---" >&2
+    cat "$MGBA_HELP" >&2
+    echo "--- GDB log ---" >&2
+    cat "$GDB_LOG" >&2
+}
+
 echo "Starting mGBA SDL frontend in $HEADLESS_MODE mode with GDB remote port $GDB_PORT..."
-"${launcher[@]}" "$MGBA_BIN" -g "$ROM_PATH" >"$MGBA_LOG" 2>&1 &
+"${launcher[@]}" "$MGBA_BIN" -g -l 15 "$ROM_PATH" >"$MGBA_LOG" 2>&1 &
 MGBA_PID=$!
 
 gdb_args=(
@@ -101,25 +134,30 @@ connected=0
 
 while ((SECONDS < deadline)); do
     if ! kill -0 "$MGBA_PID" 2>/dev/null; then
-        echo "ERROR: mGBA exited before accepting a debugger connection." >&2
-        echo "--- mGBA log ---" >&2
-        cat "$MGBA_LOG" >&2
+        echo "ERROR: mGBA launcher exited before accepting a debugger connection." >&2
+        dump_diagnostics
         exit 1
     fi
 
-    if timeout 5 "$GDB_BIN" "${gdb_args[@]}" >"$GDB_LOG" 2>&1; then
-        connected=1
-        break
+    process_state="$(ps -o stat= -p "$MGBA_PID" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ "$process_state" == Z* || "$process_state" == X* ]]; then
+        echo "ERROR: mGBA launcher became a zombie/exited process before GDB connected." >&2
+        dump_diagnostics
+        exit 1
+    fi
+
+    if gdb_port_is_listening; then
+        if timeout 5 "$GDB_BIN" "${gdb_args[@]}" >"$GDB_LOG" 2>&1; then
+            connected=1
+            break
+        fi
     fi
     sleep 0.5
 done
 
 if ((connected == 0)); then
-    echo "ERROR: GDB could not attach to mGBA within ${STARTUP_TIMEOUT}s." >&2
-    echo "--- mGBA log ---" >&2
-    cat "$MGBA_LOG" >&2
-    echo "--- GDB log ---" >&2
-    cat "$GDB_LOG" >&2
+    echo "ERROR: mGBA did not provide a usable GDB connection on port $GDB_PORT within ${STARTUP_TIMEOUT}s." >&2
+    dump_diagnostics
     exit 1
 fi
 
