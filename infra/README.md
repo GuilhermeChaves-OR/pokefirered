@@ -103,3 +103,23 @@ References:
 - The agbcc source commit is pinned. To update it, change `AGBCC_COMMIT` in the bootstrap script deliberately and validate both build modes.
 - Generated ROMs, object files, build directories and the locally installed `tools/agbcc` are build outputs; they are not committed by this infrastructure workflow.
 - The GDB smoke test checks emulator startup and debugger reachability only. Do not treat it as a substitute for independent in-game test cases, known-answer damage calculations, regression tests, or manual compatibility checks on the My Boy! emulator.
+
+## Static audit of move categories
+
+`infra/scripts/audit_move_data.py` checks that each move entry in
+`src/data/battle_moves.h` declares exactly one recognized category
+(`MOVE_CATEGORY_PHYSICAL`, `MOVE_CATEGORY_SPECIAL`, or
+`MOVE_CATEGORY_STATUS`). It also checks the expected known fields for
+Tackle: 40 power, Normal type, physical category.
+
+Run:
+
+```bash
+python3 infra/scripts/audit_move_data.py
+pytest -q infra/tests
+```
+
+This audit confirms category-field completeness and a small set of explicit
+invariants. It does not independently certify every move's Gen IX classification
+against an external authoritative move database, and it does not execute the C
+damage routine.

@@ -36,11 +36,12 @@ jobs:
       - name: Build development container
         run: docker build -f .devcontainer/Dockerfile -t pokefirered-dev:ci .
 
-      - name: Validate infrastructure scripts and tests
+      - name: Validate infrastructure scripts, move data, and tests
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace pokefirered-dev:ci bash -euo pipefail -c '
             bash -n infra/scripts/bootstrap-agbcc.sh infra/scripts/check-environment.sh infra/scripts/smoke-mgba-gdb.sh
             python3 -m compileall -q infra/scripts infra/tests
+            python3 infra/scripts/audit_move_data.py
             pytest -q infra/tests
           '
 
