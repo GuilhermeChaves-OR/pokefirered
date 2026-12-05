@@ -1029,8 +1029,6 @@ static void Cmd_get_how_powerful_move_is(void)
                 gCurrentMove = gBattleMons[gBattlerAttacker].moves[checkedMove];
                 AI_CalcDmg(gBattlerAttacker, gBattlerTarget);
                 gBattleMoveDamage = gBattleMoveDamage * AI_THINKING_STRUCT->simulatedRNG[checkedMove] / 100;
-                if (gBattleMoveDamage == 0)
-                    gBattleMoveDamage = 1;
                 gMoveResultFlags = TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
                 AI_ApplyPostTypeDamageModifiers(gBattlerAttacker, gBattlerTarget);
                 moveDmgs[checkedMove] = gBattleMoveDamage;
@@ -1531,8 +1529,6 @@ static void Cmd_if_can_faint(void)
     gCurrentMove = AI_THINKING_STRUCT->moveConsidered;
     AI_CalcDmg(gBattlerAttacker, gBattlerTarget);
     gBattleMoveDamage = gBattleMoveDamage * AI_THINKING_STRUCT->simulatedRNG[AI_THINKING_STRUCT->movesetIndex] / 100;
-    if (gBattleMoveDamage == 0)
-        gBattleMoveDamage = 1;
     gMoveResultFlags = TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
     AI_ApplyPostTypeDamageModifiers(gBattlerAttacker, gBattlerTarget);
 
@@ -1558,8 +1554,6 @@ static void Cmd_if_cant_faint(void)
     gCurrentMove = AI_THINKING_STRUCT->moveConsidered;
     AI_CalcDmg(gBattlerAttacker, gBattlerTarget);
     gBattleMoveDamage = gBattleMoveDamage * AI_THINKING_STRUCT->simulatedRNG[AI_THINKING_STRUCT->movesetIndex] / 100;
-    if (gBattleMoveDamage == 0)
-        gBattleMoveDamage = 1;
     gMoveResultFlags = TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
     AI_ApplyPostTypeDamageModifiers(gBattlerAttacker, gBattlerTarget);
 
