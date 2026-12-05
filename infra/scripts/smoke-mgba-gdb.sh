@@ -112,7 +112,7 @@ fi
 
 if [[ -n "$ELF_PATH" ]]; then
     for symbol in "${DEBUG_SYMBOLS[@]}"; do
-        if ! grep -Eq ""${symbol}.*(0x[0-9a-fA-F]+|function|static storage)"" "$GDB_LOG"; then
+        if ! grep -Eq "${symbol}.*(0x[0-9a-fA-F]+|function|static storage)" "$GDB_LOG"; then
             echo "ERROR: GDB could not resolve required debug symbol: $symbol" >&2
             cat "$GDB_LOG" >&2
             exit 1
