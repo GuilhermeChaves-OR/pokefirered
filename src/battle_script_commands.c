@@ -49,6 +49,7 @@ extern const u8 *const gBattleScriptsForMoveEffects[];
 static bool8 IsTwoTurnsMove(u16 move);
 static inline void ApplyRandomDmgMultiplier(void);
 static bool8 sDamageRandomApplied;
+static void ApplyPostTypeDamageModifiers(void);
 static void TrySetDestinyBondToHappen(void);
 static u8 AttacksThisTurn(u8 battlerId, u16 move); // Note: returns 1 if it's a charging turn, otherwise 2.
 static void CheckWonderGuardAndLevitate(void);
