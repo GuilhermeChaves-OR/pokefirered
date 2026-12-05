@@ -2628,6 +2628,9 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
 
     }
 
+    // Apply the base formula's +2 before weather and Flash Fire modifiers.
+    damage += 2;
+
     // Apply weather modifiers to both physical and special damage.
     // Weather effects are negated by Cloud Nine and Air Lock.
     if (WEATHER_HAS_EFFECT2)
@@ -2669,7 +2672,7 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
     if ((gBattleResources->flags->flags[battlerIdAtk] & RESOURCE_FLAG_FLASH_FIRE) && type == TYPE_FIRE)
         damage = (15 * damage) / 10;
 
-    return damage + 2;
+    return damage;
 }
 
 u8 CountAliveMonsInBattle(u8 caseId)
