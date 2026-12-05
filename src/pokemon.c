@@ -2613,9 +2613,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         else
             APPLY_STAT_MOD(damageHelper, defender, spDefense, STAT_SPDEF)
 
-        if (defender->ability == ABILITY_MARVEL_SCALE && defender->status1)
-            damageHelper = (150 * damageHelper) / 100;
-
         damage = (damage / damageHelper);
         damage /= 50;
 
