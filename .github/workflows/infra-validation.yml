@@ -1,0 +1,50 @@
+name: Infrastructure validation
+
+on:
+  push:
+    branches:
+      - infra/ai-dev-environment
+      - feature/firered-modernization
+    paths:
+      - ".devcontainer/**"
+      - "infra/**"
+      - ".github/workflows/infra-validation.yml"
+  pull_request:
+    branches:
+      - feature/firered-modernization
+    paths:
+      - ".devcontainer/**"
+      - "infra/**"
+      - ".github/workflows/infra-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-environment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build development container
+        run: docker build -f .devcontainer/Dockerfile -t pokefirered-dev:ci .
+
+      - name: Verify toolchain and compile both FireRed Rev. 1 variants
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace" \
+            -w /workspace \
+            pokefirered-dev:ci \
+            bash -lc '
+              set -euo pipefail
+              infra/scripts/bootstrap-agbcc.sh
+              infra/scripts/check-environment.sh --require-agbcc
+              make -j2 firered_rev1_modern
+              make -j2 firered_rev1
+            '
