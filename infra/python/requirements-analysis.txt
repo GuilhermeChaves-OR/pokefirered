@@ -1,0 +1,9 @@
+# Analysis and test tooling; these packages do not alter the game source.
+pytest>=8.3,<10
+hypothesis>=6,<7
+capstone>=5,<6
+pyelftools>=0.31,<1
+construct>=2.10.68,<3
+unicorn>=2,<3
+lief>=0.15,<1
+Pillow>=10,<13
