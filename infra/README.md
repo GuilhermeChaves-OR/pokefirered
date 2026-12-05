@@ -138,4 +138,4 @@ This prepares the artifacts for a later runtime investigation. The current
 smoke test does not reach a battle or capture the live values of
 `gBattleMoveDamage`, `gBattleMons`, stat stages, or `gBattleScripting.dmgMultiplier`.
 
-validação de push em infra/ai-dev-environment
+validação de push 2 em infra/ai-dev-environment 
