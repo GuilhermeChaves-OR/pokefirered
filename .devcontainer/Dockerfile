@@ -14,6 +14,7 @@ RUN apt-get update \
         git \
         libnewlib-arm-none-eabi \
         libpng-dev \
+        mgba-sdl \
         perl \
         pkg-config \
         python3 \
@@ -31,7 +32,7 @@ RUN python3 -m venv /opt/pokefirered-venv \
     && /opt/pokefirered-venv/bin/pip install --no-cache-dir -r /tmp/requirements-analysis.txt \
     && rm /tmp/requirements-analysis.txt
 
-ENV PATH="/opt/pokefirered-venv/bin:${PATH}"
+ENV PATH="/opt/pokefirered-venv/bin:/usr/games:${PATH}"
 
 WORKDIR /workspace
 

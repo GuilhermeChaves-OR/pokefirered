@@ -39,20 +39,22 @@ jobs:
       - name: Validate infrastructure scripts and tests
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace pokefirered-dev:ci bash -euo pipefail -c '
-            bash -n infra/scripts/bootstrap-agbcc.sh infra/scripts/check-environment.sh
+            bash -n infra/scripts/bootstrap-agbcc.sh infra/scripts/check-environment.sh infra/scripts/smoke-mgba-gdb.sh
             python3 -m compileall -q infra/scripts infra/tests
             pytest -q infra/tests
           '
 
-      - name: Bootstrap toolchain, build both variants, and validate ROM headers
+      - name: Bootstrap toolchain, build, validate, and smoke-test both Rev. 1 ROMs
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace pokefirered-dev:ci bash -euo pipefail -c '
             infra/scripts/bootstrap-agbcc.sh
             infra/scripts/check-environment.sh --require-agbcc
             make -j2 firered_rev1_modern
             python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --json-output build/rom-validation/pokefirered_rev1_modern.json
+            infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1_modern.gba
             make -j2 firered_rev1
             python3 infra/scripts/verify_rom.py pokefirered_rev1.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --json-output build/rom-validation/pokefirered_rev1.json
+            infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1.gba
           '
 
       - name: Upload validated ROMs and reports

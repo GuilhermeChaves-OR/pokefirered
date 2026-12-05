@@ -8,7 +8,7 @@ The Docker image in `.devcontainer/Dockerfile` provides:
 
 - Native build tools: GCC, G++, Make, Git, Perl and libpng.
 - ARM7TDMI/GBA toolchain: `gcc-arm-none-eabi`, ARM binutils and Newlib.
-- Multi-architecture GDB for debugging workflows that expose a GDB remote target.
+- Multi-architecture GDB and the mGBA SDL frontend for remote-debug smoke tests.
 - Python analysis/test packages: pytest, Hypothesis, Capstone, pyelftools, Construct, Unicorn, LIEF and Pillow.
 
 The analysis dependencies are described in `infra/python/requirements-analysis.txt`.
@@ -35,7 +35,7 @@ The `bootstrap-agbcc.sh` script checks out the pinned upstream `pret/agbcc` comm
 
 Use `infra/scripts/check-environment.sh --build-tools` to compile the repository's native helper tools after checking the environment.
 
-## ROM validation and build artifacts
+## ROM validation
 
 `infra/scripts/verify_rom.py` performs structural checks on a generated GBA ROM:
 
@@ -50,32 +50,52 @@ Example:
 python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --json-output build/rom-validation/modern.json
 ```
 
-The infrastructure workflow runs unit tests for this validator, builds FireRed Rev. 1 with both the modern GCC toolchain and pinned agbcc, validates both ROM headers, and uploads the ROMs with JSON reports as a GitHub Actions artifact. Artifacts are retained for 14 days.
+## Emulator startup and debugger smoke test
 
-Header validation and successful compilation do **not** prove that battle mechanics, damage formulas, ability triggers, save behavior, or gameplay are correct. Those require independent known-answer tests and functional testing in an emulator.
+The container installs Ubuntu 24.04's `mgba-sdl` package (mGBA 0.10.2 in Ubuntu Noble). Its SDL frontend is available at `/usr/games/mgba`. The infrastructure smoke test runs it with SDL's dummy video/audio drivers, starts the GDB remote stub, connects with `gdb-multiarch`, reads ARM registers, and shuts the emulator down.
+
+Run:
+
+```bash
+infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1_modern.gba
+```
+
+This proves that mGBA can load the ROM and expose a working remote debugger in the CI environment. It is **not** a gameplay test: it does not navigate menus, start a battle, select moves, inspect HP changes, or assert damage results.
+
+mGBA's Lua API exposes frame stepping, key input, memory access, save states and screenshots. The documented scripting workflow is launched from the emulator's Tools menu; the API documentation does not establish a supported background/headless Lua runner. For this reason, the CI uses the GDB remote interface for a deterministic smoke test and does not claim headless Lua battle automation.
+
+The existing user-side My Boy! workflow remains suitable for manual play testing on Android. Automated battle tests still need prepared test states, a reproducible input sequence, and known expected outcomes.
 
 ## GitHub Actions validation
 
-The `Infrastructure validation` workflow builds the container, installs the pinned agbcc toolchain, checks the environment, runs infrastructure tests, and compiles FireRed Rev. 1 in both modern-GCC and agbcc modes. It uses read-only repository permissions.
+The `Infrastructure validation` workflow:
 
-## Emulator and reverse-engineering tools
+1. Builds the development container.
+2. Checks shell/Python syntax and runs infrastructure unit tests.
+3. Installs the pinned agbcc toolchain.
+4. Builds FireRed Rev. 1 in modern-GCC and agbcc modes.
+5. Validates both ROM headers and computes SHA-1/SHA-256.
+6. Starts each ROM in mGBA and confirms a GDB remote session can inspect ARM registers.
+7. Uploads both ROMs and JSON validation reports as a GitHub Actions artifact for 14 days.
 
-mGBA and Ghidra are intentionally not installed in this headless build image:
+The workflow uses read-only repository permissions. A successful build, valid GBA header, and working debugger connection do **not** prove that battle mechanics, damage formulas, ability triggers, save behavior, or gameplay are correct.
 
-- **mGBA** is a separate emulator/debugging layer. The upstream emulator supports command-line debugging, GDB remote support, and Lua scripting. However, its documented scripting support does not itself provide a headless execution mode. This workflow therefore does not claim automated in-emulator gameplay testing. Use a desktop build for interactive debugging, or My Boy! for manual device-side ROM testing.
-- **Ghidra** is a separate reverse-engineering application. It supports both GUI analysis and the `analyzeHeadless` command-line analyzer. Install it separately when disassembly/decompilation of ROM or ELF binaries is needed; follow the requirements for the chosen Ghidra release.
+## Reverse engineering
+
+Ghidra is intentionally not installed in the main build image. It is a separate reverse-engineering application with GUI and `analyzeHeadless` modes. Ghidra 12.2's current getting-started documentation specifies a 64-bit Java 25 JDK; install it separately when ROM/ELF disassembly and decompilation are needed. This keeps the core compile/test image smaller and avoids mixing Java reverse-engineering dependencies with GBA toolchains.
 
 References:
 
-- agbcc: https://github.com/pret/agbcc
-- mGBA: https://github.com/mgba-emu/mgba
+- pret/agbcc: https://github.com/pret/agbcc
 - mGBA scripting API: https://mgba.io/docs/scripting.html
+- mGBA command-line debugger and GDB remote support: https://manpages.debian.org/unstable/mgba-sdl/mgba.6.en.html
+- Ubuntu 24.04 mGBA SDL package: https://packages.ubuntu.com/noble/mgba-sdl
 - Ghidra headless analyzer: https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/RuntimeScripts/support/analyzeHeadlessREADME.md
 - Ghidra getting started: https://github.com/NationalSecurityAgency/ghidra/blob/master/GhidraDocs/GettingStarted.md
 
 ## Limits and safety
 
-- The Docker image is reproducible at the OS-package level, but Ubuntu package repositories and the bounded Python dependency ranges may publish newer compatible versions over time.
+- The Docker image uses the Ubuntu 24.04 package repositories and bounded Python dependency ranges; these are not a byte-for-byte immutable OS image. For exact long-term reproducibility, pin the base image digest and package versions after the first successful CI build.
 - The agbcc source commit is pinned. To update it, change `AGBCC_COMMIT` in the bootstrap script deliberately and validate both build modes.
 - Generated ROMs, object files, build directories and the locally installed `tools/agbcc` are build outputs; they are not committed by this infrastructure workflow.
-- Do not treat this workflow as a replacement for independent in-game test cases, known-answer damage calculations, regression tests, or checksum comparisons.
+- The GDB smoke test checks emulator startup and debugger reachability only. Do not treat it as a substitute for independent in-game test cases, known-answer damage calculations, regression tests, or manual compatibility checks on the My Boy! emulator.
