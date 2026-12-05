@@ -55,12 +55,12 @@ The software revision is distinct from the GBA header complement checksum: the c
 
 ## Emulator startup and debugger smoke test
 
-The container installs Ubuntu 24.04's `mgba-sdl` package (mGBA 0.10.2 in Ubuntu Noble). Its SDL frontend is available at `/usr/games/mgba`. The infrastructure smoke test runs it with SDL's dummy video/audio drivers, starts the GDB remote stub, connects with `gdb-multiarch`, reads ARM registers, and shuts the emulator down.
+The container installs Ubuntu 24.04's `mgba-sdl` package (mGBA 0.10.2 in Ubuntu Noble). Its SDL frontend is available at `/usr/games/mgba`. The infrastructure smoke test runs it with SDL's dummy video/audio drivers, starts the GDB remote stub, connects with `gdb-multiarch`, reads ARM registers, and shuts the emulator down. For the modern build, it also loads the matching ELF with debug information and confirms that GDB resolves the `CalculateBaseDamage` symbol.
 
 Run:
 
 ```bash
-infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1_modern.gba
+infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1_modern.gba pokefirered_rev1_modern.elf
 ```
 
 This proves that mGBA can load the ROM and expose a working remote debugger in the CI environment. It is **not** a gameplay test: it does not navigate menus, start a battle, select moves, inspect HP changes, or assert damage results.
@@ -76,10 +76,10 @@ The `Infrastructure validation` workflow:
 1. Builds the development container.
 2. Checks shell/Python syntax and runs infrastructure unit tests.
 3. Installs the pinned agbcc toolchain.
-4. Builds FireRed Rev. 1 in modern-GCC and agbcc modes.
+4. Builds FireRed Rev. 1 in modern-GCC mode with debug information, and in agbcc mode.
 5. Validates both ROM headers, including software revision byte `1`, and computes SHA-1/SHA-256.
 6. Starts each ROM in mGBA and confirms a GDB remote session can inspect ARM registers.
-7. Uploads both ROMs and JSON validation reports as a GitHub Actions artifact for 90 days.
+7. Uploads both ROMs, their ELF/map outputs, and JSON validation reports as a GitHub Actions artifact for 90 days.
 
 The workflow uses read-only repository permissions. A successful build, valid GBA header, and working debugger connection do **not** prove that battle mechanics, damage formulas, ability triggers, save behavior, or gameplay are correct.
 
@@ -123,3 +123,17 @@ This audit confirms category-field completeness and a small set of explicit
 invariants. It does not independently certify every move's Gen IX classification
 against an external authoritative move database, and it does not execute the C
 damage routine.
+
+
+## Debug symbols and linker maps
+
+The modern Rev. 1 build is compiled with `DINFO=1`. The workflow checks that
+`CalculateBaseDamage` exists in the ELF symbol table and then asks GDB to load
+that ELF while connected to mGBA. Both build variants publish their `.elf`
+and `.map` files alongside the ROM. The modern ELF contains compiler debug
+information; the classic ELF is included for symbol-level inspection, but is
+not guaranteed to include source-level debug line information.
+
+This prepares the artifacts for a later runtime investigation. The current
+smoke test does not reach a battle or capture the live values of
+`gBattleMoveDamage`, `gBattleMons`, stat stages, or `gBattleScripting.dmgMultiplier`.

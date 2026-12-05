@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-if (($# != 1)); then
-    echo "Usage: $0 ROM_PATH" >&2
+if (($# < 1 || $# > 2)); then
+    echo "Usage: $0 ROM_PATH [ELF_WITH_SYMBOLS]" >&2
     exit 2
 fi
 
 ROM_PATH="$(realpath -- "$1")"
+ELF_PATH=""
+if (($# == 2)); then
+    ELF_PATH="$(realpath -- "$2")"
+fi
+
 GDB_PORT=2345
 MGBA_BIN="${MGBA_BIN:-/usr/games/mgba}"
 GDB_BIN="${GDB_BIN:-gdb-multiarch}"
@@ -14,6 +19,10 @@ STARTUP_TIMEOUT="${MGBA_STARTUP_TIMEOUT:-20}"
 
 if [[ ! -f "$ROM_PATH" ]]; then
     echo "ERROR: ROM not found: $ROM_PATH" >&2
+    exit 1
+fi
+if [[ -n "$ELF_PATH" && ! -f "$ELF_PATH" ]]; then
+    echo "ERROR: ELF with debug symbols not found: $ELF_PATH" >&2
     exit 1
 fi
 if [[ ! -x "$MGBA_BIN" ]]; then
@@ -50,12 +59,20 @@ gdb_args=(
     -q
     -nx
     -batch
+)
+if [[ -n "$ELF_PATH" ]]; then
+    gdb_args+=(-ex "file $ELF_PATH")
+fi
+gdb_args+=(
     -ex "set architecture armv4t"
     -ex "set pagination off"
     -ex "target remote 127.0.0.1:$GDB_PORT"
     -ex "info registers"
-    -ex "detach"
 )
+if [[ -n "$ELF_PATH" ]]; then
+    gdb_args+=(-ex "info address CalculateBaseDamage")
+fi
+gdb_args+=(-ex "detach")
 
 deadline=$((SECONDS + STARTUP_TIMEOUT))
 connected=0
@@ -89,5 +106,14 @@ if ! grep -Eq '(^|[[:space:]])(r0|pc|cpsr)([[:space:]]|$)' "$GDB_LOG"; then
     exit 1
 fi
 
+if [[ -n "$ELF_PATH" ]] && ! grep -Eq 'CalculateBaseDamage.*(0x[0-9a-fA-F]+|function)' "$GDB_LOG"; then
+    echo "ERROR: GDB connected, but CalculateBaseDamage was not resolved from the ELF." >&2
+    cat "$GDB_LOG" >&2
+    exit 1
+fi
+
 echo "PASS: mGBA loaded the ROM and accepted a GDB remote session."
 echo "PASS: GDB returned ARM register state."
+if [[ -n "$ELF_PATH" ]]; then
+    echo "PASS: GDB resolved CalculateBaseDamage from the debug ELF."
+fi

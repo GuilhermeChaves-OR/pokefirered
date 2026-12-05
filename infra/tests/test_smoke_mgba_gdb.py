@@ -17,9 +17,21 @@ def write_executable(path: Path, content: str) -> Path:
     return path
 
 
-def run_smoke(tmp_path: Path, *, mgba_body: str, gdb_body: str) -> subprocess.CompletedProcess[str]:
+def run_smoke(
+    tmp_path: Path,
+    *,
+    mgba_body: str,
+    gdb_body: str,
+    with_elf: bool = True,
+) -> subprocess.CompletedProcess[str]:
     rom = tmp_path / "test.gba"
     rom.write_bytes(b"test rom")
+    args = [str(SCRIPT), str(rom)]
+    if with_elf:
+        elf = tmp_path / "test.elf"
+        elf.write_bytes(b"test elf")
+        args.append(str(elf))
+
     mgba = write_executable(tmp_path / "mock-mgba", mgba_body)
     gdb = write_executable(tmp_path / "mock-gdb", gdb_body)
 
@@ -33,7 +45,7 @@ def run_smoke(tmp_path: Path, *, mgba_body: str, gdb_body: str) -> subprocess.Co
     )
 
     return subprocess.run(
-        [str(SCRIPT), str(rom)],
+        args,
         check=False,
         capture_output=True,
         text=True,
@@ -42,9 +54,27 @@ def run_smoke(tmp_path: Path, *, mgba_body: str, gdb_body: str) -> subprocess.Co
     )
 
 
-def test_smoke_script_connects_and_reads_arm_registers(tmp_path: Path) -> None:
+def test_smoke_script_connects_and_resolves_debug_symbol(tmp_path: Path) -> None:
     result = run_smoke(
         tmp_path,
+        mgba_body="#!/bin/sh\nexec sleep 30\n",
+        gdb_body=(
+            "#!/bin/sh\n"
+            "printf 'r0             0x0\\npc             0x08000000\\ncpsr           0x1f\\n'\n"
+            "printf 'Symbol \\"CalculateBaseDamage\\" is a function at address 0x08012345.\\n'\n"
+        ),
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "PASS: mGBA loaded the ROM" in result.stdout
+    assert "PASS: GDB returned ARM register state" in result.stdout
+    assert "PASS: GDB resolved CalculateBaseDamage" in result.stdout
+
+
+def test_smoke_script_supports_register_only_mode(tmp_path: Path) -> None:
+    result = run_smoke(
+        tmp_path,
+        with_elf=False,
         mgba_body="#!/bin/sh\nexec sleep 30\n",
         gdb_body=(
             "#!/bin/sh\n"
@@ -53,8 +83,8 @@ def test_smoke_script_connects_and_reads_arm_registers(tmp_path: Path) -> None:
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "PASS: mGBA loaded the ROM" in result.stdout
     assert "PASS: GDB returned ARM register state" in result.stdout
+    assert "resolved CalculateBaseDamage" not in result.stdout
 
 
 def test_smoke_script_rejects_missing_emulator(tmp_path: Path) -> None:
@@ -75,3 +105,23 @@ def test_smoke_script_rejects_missing_emulator(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "mGBA executable not found" in result.stderr
+
+
+def test_smoke_script_rejects_missing_elf(tmp_path: Path) -> None:
+    rom = tmp_path / "test.gba"
+    rom.write_bytes(b"test rom")
+    env = os.environ.copy()
+    env["MGBA_BIN"] = "/bin/true"
+    env["GDB_BIN"] = "/bin/true"
+
+    result = subprocess.run(
+        [str(SCRIPT), str(rom), str(tmp_path / "missing.elf")],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=5,
+    )
+
+    assert result.returncode == 1
+    assert "ELF with debug symbols not found" in result.stderr
