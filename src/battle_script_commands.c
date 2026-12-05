@@ -47,6 +47,8 @@ extern const u8 *const gBattleScriptsForMoveEffects[];
 #define TAG_LVLUP_BANNER_MON_ICON 55130
 
 static bool8 IsTwoTurnsMove(u16 move);
+static inline void ApplyRandomDmgMultiplier(void);
+static bool8 sDamageRandomApplied;
 static void TrySetDestinyBondToHappen(void);
 static u8 AttacksThisTurn(u8 battlerId, u16 move); // Note: returns 1 if it's a charging turn, otherwise 2.
 static void CheckWonderGuardAndLevitate(void);
@@ -1172,6 +1174,7 @@ static void Cmd_ppreduce(void)
 
 static void Cmd_critcalc(void)
 {
+    sDamageRandomApplied = FALSE;
     u8 holdEffect;
     u16 item, critChance;
 
@@ -1212,21 +1215,17 @@ static void Cmd_critcalc(void)
 static void Cmd_damagecalc(void)
 {
     u16 sideStatus = gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)];
+
+    sDamageRandomApplied = FALSE;
     gBattleMoveDamage = CalculateBaseDamage(&gBattleMons[gBattlerAttacker], &gBattleMons[gBattlerTarget], gCurrentMove,
                                             sideStatus, gDynamicBasePower,
                                             gBattleStruct->dynamicMoveType, gBattlerAttacker, gBattlerTarget);
-    // Knock Off gains 50% damage when the target holds an item that can be removed.
-    if (gCurrentMove == MOVE_KNOCK_OFF
-     && gBattleMons[gBattlerTarget].item != ITEM_NONE)
-        gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
     if (gCritMultiplier == 2)
         gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
-    gBattleMoveDamage *= gBattleScripting.dmgMultiplier;
 
-    if (gStatuses3[gBattlerAttacker] & STATUS3_CHARGED_UP && gBattleMoves[gCurrentMove].type == TYPE_ELECTRIC)
-        gBattleMoveDamage *= 2;
-    if (gProtectStructs[gBattlerAttacker].helpingHand)
-        gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
+    // In Gen VI+, the random roll is applied before STAB and type effectiveness.
+    ApplyRandomDmgMultiplier();
+    sDamageRandomApplied = TRUE;
 
     gBattlescriptCurrInstr++;
 }
@@ -1620,6 +1619,70 @@ static void Unused_ApplyRandomDmgMultiplier(void)
     ApplyRandomDmgMultiplier();
 }
 
+static void ApplyPostTypeDamageModifiers(void)
+{
+    u8 moveType;
+    u16 sideStatus;
+
+    if (gBattleMoveDamage <= 0 || (gMoveResultFlags & MOVE_RESULT_DOESNT_AFFECT_FOE))
+        return;
+
+    GET_MOVE_TYPE(gCurrentMove, moveType);
+    sideStatus = gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)];
+
+    // Burn is applied after type effectiveness in modern damage calculation.
+    if (IS_MOVE_PHYSICAL(gCurrentMove)
+     && (gBattleMons[gBattlerAttacker].status1 & STATUS1_BURN)
+     && gBattleMons[gBattlerAttacker].ability != ABILITY_GUTS
+     && gCurrentMove != MOVE_FACADE)
+        gBattleMoveDamage /= 2;
+
+    // Reflect and Light Screen are final damage modifiers.
+    if (gCritMultiplier == 1)
+    {
+        if (IS_MOVE_PHYSICAL(gCurrentMove) && (sideStatus & SIDE_STATUS_REFLECT))
+        {
+            if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
+                gBattleMoveDamage = (2 * gBattleMoveDamage + 1) / 3;
+            else
+                gBattleMoveDamage /= 2;
+        }
+        if (IS_MOVE_SPECIAL(gCurrentMove) && (sideStatus & SIDE_STATUS_LIGHTSCREEN))
+        {
+            if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
+                gBattleMoveDamage = (2 * gBattleMoveDamage + 1) / 3;
+            else
+                gBattleMoveDamage /= 2;
+        }
+    }
+
+    // Defensive/offensive ability modifiers are applied after STAB and type.
+    if (gBattleMons[gBattlerTarget].ability == ABILITY_THICK_FAT
+     && (moveType == TYPE_FIRE || moveType == TYPE_ICE))
+        gBattleMoveDamage /= 2;
+
+    if ((gBattleResources->flags->flags[gBattlerAttacker] & RESOURCE_FLAG_FLASH_FIRE)
+     && moveType == TYPE_FIRE)
+        gBattleMoveDamage = (15 * gBattleMoveDamage) / 10;
+
+    // Situational damage modifiers (e.g. Surf underwater, Earthquake underground).
+    gBattleMoveDamage *= gBattleScripting.dmgMultiplier;
+
+    if ((gStatuses3[gBattlerAttacker] & STATUS3_CHARGED_UP) && moveType == TYPE_ELECTRIC)
+        gBattleMoveDamage *= 2;
+
+    if (gProtectStructs[gBattlerAttacker].helpingHand)
+        gBattleMoveDamage = (15 * gBattleMoveDamage) / 10;
+
+    // Knock Off receives its Gen VI+ bonus even when Sticky Hold prevents item removal.
+    if (gCurrentMove == MOVE_KNOCK_OFF && gBattleMons[gBattlerTarget].item != ITEM_NONE)
+        gBattleMoveDamage = (15 * gBattleMoveDamage) / 10;
+
+    // A non-immune damaging move must deal at least one HP after all modifiers.
+    if (gBattleMoveDamage == 0)
+        gBattleMoveDamage = 1;
+}
+
 static bool8 TrySturdyEndure(void)
 {
     if (gBattleMons[gBattlerTarget].ability != ABILITY_STURDY
@@ -1643,7 +1706,10 @@ static void Cmd_adjustnormaldamage(void)
 {
     u8 holdEffect, param;
 
-    ApplyRandomDmgMultiplier();
+    if (!sDamageRandomApplied)
+        ApplyRandomDmgMultiplier();
+    sDamageRandomApplied = FALSE;
+    ApplyPostTypeDamageModifiers();
 
     if (TrySturdyEndure())
         return;
@@ -1690,6 +1756,7 @@ static void Cmd_adjustnormaldamage2(void)
     u8 holdEffect, param;
 
     ApplyRandomDmgMultiplier();
+    sDamageRandomApplied = FALSE;
 
     if (TrySturdyEndure())
         return;
@@ -3560,6 +3627,7 @@ static void Cmd_checkteamslost(void)
 
 static void MoveValuesCleanUp(void)
 {
+    sDamageRandomApplied = FALSE;
     gMoveResultFlags = 0;
     gBattleScripting.dmgMultiplier = 1;
     gCritMultiplier = 1;
