@@ -35,22 +35,41 @@ The `bootstrap-agbcc.sh` script checks out the pinned upstream `pret/agbcc` comm
 
 Use `infra/scripts/check-environment.sh --build-tools` to compile the repository's native helper tools after checking the environment.
 
+## ROM validation and build artifacts
+
+`infra/scripts/verify_rom.py` performs structural checks on a generated GBA ROM:
+
+- The header is present and readable.
+- The title is `POKEMON FIRE` and the game code is `BPRE` for this FireRed build.
+- The fixed GBA header byte and complement checksum are valid.
+- SHA-1 and SHA-256 are calculated and recorded.
+
+Example:
+
+```bash
+python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --json-output build/rom-validation/modern.json
+```
+
+The infrastructure workflow runs unit tests for this validator, builds FireRed Rev. 1 with both the modern GCC toolchain and pinned agbcc, validates both ROM headers, and uploads the ROMs with JSON reports as a GitHub Actions artifact. Artifacts are retained for 14 days.
+
+Header validation and successful compilation do **not** prove that battle mechanics, damage formulas, ability triggers, save behavior, or gameplay are correct. Those require independent known-answer tests and functional testing in an emulator.
+
 ## GitHub Actions validation
 
-The `Infrastructure validation` workflow builds the container, installs the pinned agbcc toolchain, checks the environment, and compiles FireRed Rev. 1 in both modern-GCC and agbcc modes. It runs with read-only repository permissions.
-
-This is a build/toolchain check, not proof that battle mechanics are correct. A successful compilation does not validate damage formulas, ability triggers, move effects, save behavior, or gameplay balance.
+The `Infrastructure validation` workflow builds the container, installs the pinned agbcc toolchain, checks the environment, runs infrastructure tests, and compiles FireRed Rev. 1 in both modern-GCC and agbcc modes. It uses read-only repository permissions.
 
 ## Emulator and reverse-engineering tools
 
 mGBA and Ghidra are intentionally not installed in this headless build image:
 
-- **mGBA** is a separate emulator/debugging layer. Its upstream project documents command-line debugging and GDB remote support. Use a desktop build for interactive debugging, or the My Boy! emulator for manual device-side ROM testing. The current environment workflow does not automate button input or inspect battle state inside an emulator.
+- **mGBA** is a separate emulator/debugging layer. The upstream emulator supports command-line debugging, GDB remote support, and Lua scripting. However, its documented scripting support does not itself provide a headless execution mode. This workflow therefore does not claim automated in-emulator gameplay testing. Use a desktop build for interactive debugging, or My Boy! for manual device-side ROM testing.
 - **Ghidra** is a separate reverse-engineering application. It supports both GUI analysis and the `analyzeHeadless` command-line analyzer. Install it separately when disassembly/decompilation of ROM or ELF binaries is needed; follow the requirements for the chosen Ghidra release.
 
 References:
+
 - agbcc: https://github.com/pret/agbcc
 - mGBA: https://github.com/mgba-emu/mgba
+- mGBA scripting API: https://mgba.io/docs/scripting.html
 - Ghidra headless analyzer: https://github.com/NationalSecurityAgency/ghidra/blob/master/Ghidra/RuntimeScripts/support/analyzeHeadlessREADME.md
 - Ghidra getting started: https://github.com/NationalSecurityAgency/ghidra/blob/master/GhidraDocs/GettingStarted.md
 

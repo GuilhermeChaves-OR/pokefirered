@@ -16,6 +16,7 @@ on:
       - ".devcontainer/**"
       - "infra/**"
       - ".github/workflows/infra-validation.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -35,16 +36,32 @@ jobs:
       - name: Build development container
         run: docker build -f .devcontainer/Dockerfile -t pokefirered-dev:ci .
 
-      - name: Verify toolchain and compile both FireRed Rev. 1 variants
+      - name: Validate infrastructure scripts and tests
         run: |
-          docker run --rm \
-            -v "$GITHUB_WORKSPACE:/workspace" \
-            -w /workspace \
-            pokefirered-dev:ci \
-            bash -lc '
-              set -euo pipefail
-              infra/scripts/bootstrap-agbcc.sh
-              infra/scripts/check-environment.sh --require-agbcc
-              make -j2 firered_rev1_modern
-              make -j2 firered_rev1
-            '
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace pokefirered-dev:ci bash -euo pipefail -c '
+            bash -n infra/scripts/bootstrap-agbcc.sh infra/scripts/check-environment.sh
+            python3 -m compileall -q infra/scripts infra/tests
+            pytest -q infra/tests
+          '
+
+      - name: Bootstrap toolchain, build both variants, and validate ROM headers
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace pokefirered-dev:ci bash -euo pipefail -c '
+            infra/scripts/bootstrap-agbcc.sh
+            infra/scripts/check-environment.sh --require-agbcc
+            make -j2 firered_rev1_modern
+            python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --json-output build/rom-validation/pokefirered_rev1_modern.json
+            make -j2 firered_rev1
+            python3 infra/scripts/verify_rom.py pokefirered_rev1.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --json-output build/rom-validation/pokefirered_rev1.json
+          '
+
+      - name: Upload validated ROMs and reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokefirered-rev1-build-${{ github.sha }}
+          path: |
+            pokefirered_rev1_modern.gba
+            pokefirered_rev1.gba
+            build/rom-validation/*.json
+          if-no-files-found: error
+          retention-days: 14
