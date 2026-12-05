@@ -65,7 +65,7 @@ infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1_modern.gba pokefirered_rev1_mod
 
 This proves that mGBA can load the ROM and expose a working remote debugger in the CI environment. It is **not** a gameplay test: it does not navigate menus, start a battle, select moves, inspect HP changes, or assert damage results.
 
-mGBA's Lua API exposes frame stepping, key input, memory access, save states and screenshots. The documented scripting workflow is launched from the emulator's Tools menu; the API documentation does not establish a supported background/headless Lua runner. For this reason, the CI uses the GDB remote interface for a deterministic smoke test and does not claim headless Lua battle automation.
+mGBA's Lua API exposes frame stepping, key input, memory access, save states and screenshots. The Ubuntu 24.04 package is mGBA 0.10.2; its documented SDL command-line options include the GDB stub but do not document a command-line Lua script runner. The documented Lua workflow is launched from the emulator's Tools menu, and the scripting API does not establish a supported background/headless runner for this package. For this reason, the CI uses the GDB remote interface for a deterministic smoke test and does not claim headless Lua battle automation.
 
 The existing user-side My Boy! workflow remains suitable for manual play testing on Android. Automated battle tests still need prepared test states, a reproducible input sequence, and known expected outcomes.
 
@@ -127,9 +127,9 @@ damage routine.
 
 ## Debug symbols and linker maps
 
-The modern Rev. 1 build is compiled with `DINFO=1`. The workflow checks that
-`CalculateBaseDamage` exists in the ELF symbol table and then asks GDB to load
-that ELF while connected to mGBA. Both build variants publish their `.elf`
+The modern Rev. 1 build is compiled with `DINFO=1`. The workflow checks that `CalculateBaseDamage`, `gBattleMoveDamage`,
+`gBattleMons`, and `gBattleScripting` exist in the ELF symbol table, then asks
+GDB to load that ELF while connected to mGBA. Both build variants publish their `.elf`
 and `.map` files alongside the ROM. The modern ELF contains compiler debug
 information; the classic ELF is included for symbol-level inspection, but is
 not guaranteed to include source-level debug line information.
