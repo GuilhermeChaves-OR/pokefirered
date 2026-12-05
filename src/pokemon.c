@@ -2514,10 +2514,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         if (attacker->ability == ABILITY_HUSTLE || (attacker->ability == ABILITY_GUTS && attacker->status1))
             damage = (150 * damage) / 100;
 
-        // Thick Fat modifies the effective offensive stat after stat stages.
-        if (defender->ability == ABILITY_THICK_FAT && (type == TYPE_FIRE || type == TYPE_ICE))
-            damage /= 2;
-
         damage = damage * gBattleMovePower;
         damage *= (2 * attacker->level / 5 + 2);
 
@@ -2538,25 +2534,7 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
         damage = damage / damageHelper;
         damage /= 50;
 
-        // Burn cuts attack in half
-        if ((attacker->status1 & STATUS1_BURN)
-         && attacker->ability != ABILITY_GUTS
-         && gCurrentMove != MOVE_FACADE)
-            damage /= 2;
 
-        // Apply Reflect
-        if ((sideStatus & SIDE_STATUS_REFLECT) && gCritMultiplier == 1)
-        {
-            if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
-                damage = (2 * damage + 1) / 3; // Apply the modern 2/3 screen modifier before rounding.
-            else
-                damage /= 2;
-        }
-
-
-        // Moves always do at least 1 damage.
-        if (damage == 0)
-            damage = 1;
     }
 
     if (type == TYPE_MYSTERY)
@@ -2591,10 +2569,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
             }
         }
 
-        // Thick Fat modifies the effective offensive stat after stat stages.
-        if (defender->ability == ABILITY_THICK_FAT && (type == TYPE_FIRE || type == TYPE_ICE))
-            damage /= 2;
-
         damage = damage * gBattleMovePower;
         damage *= (2 * attacker->level / 5 + 2);
 
@@ -2611,15 +2585,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
 
         damage = (damage / damageHelper);
         damage /= 50;
-
-        // Apply Lightscreen
-        if ((sideStatus & SIDE_STATUS_LIGHTSCREEN) && gCritMultiplier == 1)
-        {
-            if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
-                damage = (2 * damage + 1) / 3; // Apply the modern 2/3 screen modifier before rounding.
-            else
-                damage /= 2;
-        }
 
 
     }
@@ -2669,10 +2634,6 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
             }
         }
     }
-
-    // Flash Fire boosts all Fire-type damaging moves after activation.
-    if ((gBattleResources->flags->flags[battlerIdAtk] & RESOURCE_FLAG_FLASH_FIRE) && type == TYPE_FIRE)
-        damage = (15 * damage) / 10;
 
     return damage;
 }
