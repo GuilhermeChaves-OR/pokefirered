@@ -6765,14 +6765,15 @@ static void Cmd_stockpiletobasedamage(void)
     {
         if (gBattleCommunication[MISS_TYPE] != B_MSG_PROTECTED)
         {
+            gDynamicBasePower = gBattleMoves[gCurrentMove].power * gDisableStructs[gBattlerAttacker].stockpileCounter;
             gBattleMoveDamage = CalculateBaseDamage(&gBattleMons[gBattlerAttacker], &gBattleMons[gBattlerTarget], gCurrentMove,
-                                                    gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)], 0,
-                                                    0, gBattlerAttacker, gBattlerTarget)
-                                * gDisableStructs[gBattlerAttacker].stockpileCounter;
+                                                    gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)], gDynamicBasePower,
+                                                    0, gBattlerAttacker, gBattlerTarget);
+            if (gCritMultiplier == 2)
+                gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
+            ApplyRandomDmgMultiplier();
+            sDamageRandomApplied = TRUE;
             gBattleScripting.animTurn = gDisableStructs[gBattlerAttacker].stockpileCounter;
-
-            if (gProtectStructs[gBattlerAttacker].helpingHand)
-                gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
         }
 
         gDisableStructs[gBattlerAttacker].stockpileCounter = 0;
