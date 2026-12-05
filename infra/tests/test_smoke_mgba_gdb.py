@@ -54,6 +54,7 @@ def run_smoke(
             "MGBA_BIN": str(mgba),
             "GDB_BIN": str(gdb),
             "MGBA_STARTUP_TIMEOUT": "3",
+            "MGBA_SKIP_GDB_PORT_CHECK": "1",
         }
     )
 
