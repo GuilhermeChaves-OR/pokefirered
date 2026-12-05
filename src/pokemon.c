@@ -2395,6 +2395,7 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
     u8 attackerHoldEffect;
     u8 attackerHoldEffectParam;
 
+    (void)sideStatus; // Screens are applied after random roll and type effectiveness.
     if (!powerOverride)
         gBattleMovePower = gBattleMoves[move].power;
     else
