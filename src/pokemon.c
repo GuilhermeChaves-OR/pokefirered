@@ -2381,6 +2381,42 @@ static void DeleteFirstMoveAndGiveMoveToBoxMon(struct BoxPokemon *boxMon, u16 mo
 #define ShouldGetStatBadgeBoost(flag, battler)\
     (!(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_EREADER_TRAINER)) && FlagGet(flag) && GetBattlerSide(battler) == B_SIDE_PLAYER)
 
+static bool8 ShouldApplySpreadDamageModifier(u16 move, u8 battlerIdAtk)
+{
+    s32 i;
+    u8 targetCount = 0;
+
+    if (!(gBattleTypeFlags & BATTLE_TYPE_DOUBLE))
+        return FALSE;
+
+    switch (gBattleMoves[move].target)
+    {
+    case MOVE_TARGET_BOTH:
+        // Hits opposing battlers only.
+        for (i = 0; i < gBattlersCount; i++)
+        {
+            if (GetBattlerSide(i) != GetBattlerSide(battlerIdAtk)
+             && gBattleMons[i].hp != 0
+             && !(gAbsentBattlerFlags & gBitTable[i]))
+                targetCount++;
+        }
+        break;
+    case MOVE_TARGET_FOES_AND_ALLY:
+        // Hits every active battler except the user, including its ally.
+        for (i = 0; i < gBattlersCount; i++)
+        {
+            if (i != battlerIdAtk
+             && gBattleMons[i].hp != 0
+             && !(gAbsentBattlerFlags & gBitTable[i]))
+                targetCount++;
+        }
+        break;
+    default:
+        return FALSE;
+    }
+
+    return targetCount > 1;
+}
 
 s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *defender, u32 move, u16 sideStatus, u16 powerOverride, u8 typeOverride, u8 battlerIdAtk, u8 battlerIdDef)
 {
@@ -2593,10 +2629,8 @@ s32 CalculateBaseDamage(struct BattlePokemon *attacker, struct BattlePokemon *de
     // Apply the base formula's +2 before weather and Flash Fire modifiers.
     damage += 2;
 
-    // Modern spread modifier: 0.75x when a move hits both opposing targets.
-    if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
-     && gBattleMoves[move].target == MOVE_TARGET_BOTH
-     && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
+    // Modern spread modifier: 0.75x when a move targets multiple battlers.
+    if (ShouldApplySpreadDamageModifier(move, battlerIdAtk))
         damage = (3 * damage + 1) / 4; // Round to nearest, with exact halves rounded down.
 
     // Apply weather modifiers to both physical and special damage.
