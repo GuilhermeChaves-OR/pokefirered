@@ -1237,19 +1237,22 @@ void AI_CalcDmg(u8 attacker, u8 defender)
     gBattleMoveDamage = CalculateBaseDamage(&gBattleMons[attacker], &gBattleMons[defender], gCurrentMove,
                                             sideStatus, gDynamicBasePower,
                                             gBattleStruct->dynamicMoveType, attacker, defender);
-    // Keep the AI damage estimate consistent with Knock Off's item-based damage bonus.
-    if (gCurrentMove == MOVE_KNOCK_OFF
-     && gBattleMons[defender].item != ITEM_NONE)
-        gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
     gDynamicBasePower = 0;
     if (gCritMultiplier == 2)
         gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
-    gBattleMoveDamage *= gBattleScripting.dmgMultiplier;
+}
 
-    if (gStatuses3[attacker] & STATUS3_CHARGED_UP && gBattleMoves[gCurrentMove].type == TYPE_ELECTRIC)
-        gBattleMoveDamage *= 2;
-    if (gProtectStructs[attacker].helpingHand)
-        gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
+// The AI calls this after applying its simulated random roll and type effectiveness.
+void AI_ApplyPostTypeDamageModifiers(u8 attacker, u8 defender)
+{
+    u8 oldAttacker = gBattlerAttacker;
+    u8 oldTarget = gBattlerTarget;
+
+    gBattlerAttacker = attacker;
+    gBattlerTarget = defender;
+    ApplyPostTypeDamageModifiers();
+    gBattlerAttacker = oldAttacker;
+    gBattlerTarget = oldTarget;
 }
 
 // Applies the net effectiveness for both defending types in one operation.
