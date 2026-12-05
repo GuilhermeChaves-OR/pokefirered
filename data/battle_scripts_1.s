@@ -2273,7 +2273,7 @@ BattleScript_EffectFacade::
 	goto BattleScript_EffectHit
 
 BattleScript_FacadeDoubleDmg::
-	setbyte sDMG_MULTIPLIER, 2
+	sethword gDynamicBasePower, 140
 	goto BattleScript_EffectHit
 
 BattleScript_EffectFocusPunch::
@@ -2290,7 +2290,7 @@ BattleScript_EffectSmellingsalt::
 	jumpifstatus BS_TARGET, STATUS1_PARALYSIS, BattleScript_SmellingsaltDoubleDmg
 	goto BattleScript_EffectHit
 BattleScript_SmellingsaltDoubleDmg::
-	setbyte sDMG_MULTIPLIER, 2
+	sethword gDynamicBasePower, 140
 	goto BattleScript_EffectHit
 
 BattleScript_EffectFollowMe::
@@ -3098,7 +3098,6 @@ BattleScript_PrintFullBox::
 BattleScript_ActionSwitch::
 	hpthresholds2 BS_ATTACKER
 	printstring STRINGID_RETURNMON
-	setbyte sDMG_MULTIPLIER, 2
 	jumpifbattletype BATTLE_TYPE_DOUBLE, BattleScript_PursuitSwitchDmgSetMultihit
 	setmultihit 1
 	goto BattleScript_PursuitSwitchDmgLoop
