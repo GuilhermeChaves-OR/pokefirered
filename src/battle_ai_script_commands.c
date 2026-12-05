@@ -1028,10 +1028,12 @@ static void Cmd_get_how_powerful_move_is(void)
             {
                 gCurrentMove = gBattleMons[gBattlerAttacker].moves[checkedMove];
                 AI_CalcDmg(gBattlerAttacker, gBattlerTarget);
-                TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
-                moveDmgs[checkedMove] = gBattleMoveDamage * AI_THINKING_STRUCT->simulatedRNG[checkedMove] / 100;
-                if (moveDmgs[checkedMove] == 0)
-                    moveDmgs[checkedMove] = 1;
+                gBattleMoveDamage = gBattleMoveDamage * AI_THINKING_STRUCT->simulatedRNG[checkedMove] / 100;
+                if (gBattleMoveDamage == 0)
+                    gBattleMoveDamage = 1;
+                gMoveResultFlags = TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
+                AI_ApplyPostTypeDamageModifiers(gBattlerAttacker, gBattlerTarget);
+                moveDmgs[checkedMove] = gBattleMoveDamage;
             }
             else
             {
@@ -1528,13 +1530,11 @@ static void Cmd_if_can_faint(void)
     gCritMultiplier = 1;
     gCurrentMove = AI_THINKING_STRUCT->moveConsidered;
     AI_CalcDmg(gBattlerAttacker, gBattlerTarget);
-    TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
-
     gBattleMoveDamage = gBattleMoveDamage * AI_THINKING_STRUCT->simulatedRNG[AI_THINKING_STRUCT->movesetIndex] / 100;
-
-    // Moves always do at least 1 damage.
     if (gBattleMoveDamage == 0)
         gBattleMoveDamage = 1;
+    gMoveResultFlags = TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
+    AI_ApplyPostTypeDamageModifiers(gBattlerAttacker, gBattlerTarget);
 
     if (gBattleMons[gBattlerTarget].hp <= gBattleMoveDamage)
         sAIScriptPtr = T1_READ_PTR(sAIScriptPtr + 1);
@@ -1557,11 +1557,11 @@ static void Cmd_if_cant_faint(void)
     gCritMultiplier = 1;
     gCurrentMove = AI_THINKING_STRUCT->moveConsidered;
     AI_CalcDmg(gBattlerAttacker, gBattlerTarget);
-    TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
-
     gBattleMoveDamage = gBattleMoveDamage * AI_THINKING_STRUCT->simulatedRNG[AI_THINKING_STRUCT->movesetIndex] / 100;
-
-    // This macro is missing the damage 0 = 1 assumption.
+    if (gBattleMoveDamage == 0)
+        gBattleMoveDamage = 1;
+    gMoveResultFlags = TypeCalc(gCurrentMove, gBattlerAttacker, gBattlerTarget);
+    AI_ApplyPostTypeDamageModifiers(gBattlerAttacker, gBattlerTarget);
 
     if (gBattleMons[gBattlerTarget].hp > gBattleMoveDamage)
         sAIScriptPtr = T1_READ_PTR(sAIScriptPtr + 1);
