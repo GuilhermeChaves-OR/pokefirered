@@ -8752,6 +8752,22 @@ static void Cmd_trysetfutureattack(void)
                                                     gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)], 0,
                                                     0, gBattlerAttacker, gBattlerTarget);
 
+        // Future Sight and Doom Desire store damage at selection time in this
+        // FireRed-generation implementation. Preserve the screen state from
+        // the turn they are selected, since screens are no longer in the base formula.
+        if (gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)] & SIDE_STATUS_LIGHTSCREEN)
+        {
+            if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
+             && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
+                gWishFutureKnock.futureSightDmg[gBattlerTarget] =
+                    (2 * gWishFutureKnock.futureSightDmg[gBattlerTarget] + 1) / 3;
+            else
+                gWishFutureKnock.futureSightDmg[gBattlerTarget] /= 2;
+
+            if (gWishFutureKnock.futureSightDmg[gBattlerTarget] == 0)
+                gWishFutureKnock.futureSightDmg[gBattlerTarget] = 1;
+        }
+
         if (gProtectStructs[gBattlerAttacker].helpingHand)
             gWishFutureKnock.futureSightDmg[gBattlerTarget] = gWishFutureKnock.futureSightDmg[gBattlerTarget] * 15 / 10;
 
