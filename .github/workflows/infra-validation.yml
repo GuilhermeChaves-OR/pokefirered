@@ -1,0 +1,78 @@
+name: Infrastructure validation
+
+on:
+  push:
+    branches:
+      - infra/ai-dev-environment
+      - feature/firered-modernization
+    paths:
+      - ".devcontainer/**"
+      - "infra/**"
+      - ".github/workflows/infra-validation.yml"
+  pull_request:
+    branches:
+      - feature/firered-modernization
+    paths:
+      - ".devcontainer/**"
+      - "infra/**"
+      - ".github/workflows/infra-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-environment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build development container
+        run: docker build -f .devcontainer/Dockerfile -t pokefirered-dev:ci .
+
+      - name: Validate infrastructure scripts, move data, and tests
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace pokefirered-dev:ci bash -euo pipefail -c '
+            bash -n infra/scripts/bootstrap-agbcc.sh infra/scripts/check-environment.sh infra/scripts/smoke-mgba-gdb.sh
+            python3 -m compileall -q infra/scripts infra/tests
+            python3 infra/scripts/audit_move_data.py
+            pytest -q infra/tests
+          '
+
+      - name: Bootstrap toolchain, build, validate, and smoke-test both Rev. 1 ROMs
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/workspace" -w /workspace pokefirered-dev:ci bash -euo pipefail -c '
+            infra/scripts/bootstrap-agbcc.sh
+            infra/scripts/check-environment.sh --require-agbcc
+            make -j2 DINFO=1 firered_rev1_modern
+            mkdir -p build/rom-validation
+            arm-none-eabi-nm pokefirered_rev1_modern.elf > build/rom-validation/modern-symbols.txt
+            for symbol in CalculateBaseDamage gBattleMoveDamage gBattleMons gBattleScripting; do grep -q "$symbol" build/rom-validation/modern-symbols.txt; done
+            python3 infra/scripts/verify_rom.py pokefirered_rev1_modern.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --expected-revision 1 --json-output build/rom-validation/pokefirered_rev1_modern.json
+            infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1_modern.gba pokefirered_rev1_modern.elf
+            make -j2 firered_rev1
+            python3 infra/scripts/verify_rom.py pokefirered_rev1.gba --expected-title "POKEMON FIRE" --expected-game-code BPRE --expected-revision 1 --json-output build/rom-validation/pokefirered_rev1.json
+            infra/scripts/smoke-mgba-gdb.sh pokefirered_rev1.gba
+          '
+
+      - name: Upload ROMs, debug symbols, maps, and reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokefirered-rev1-build-${{ github.sha }}
+          path: |
+            pokefirered_rev1_modern.gba
+            pokefirered_rev1_modern.elf
+            pokefirered_rev1_modern.map
+            pokefirered_rev1.gba
+            pokefirered_rev1.elf
+            pokefirered_rev1.map
+            build/rom-validation/*.json
+            build/rom-validation/modern-symbols.txt
+          if-no-files-found: error
+          retention-days: 90
