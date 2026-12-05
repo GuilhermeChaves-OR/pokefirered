@@ -667,6 +667,7 @@ extern u16 gCurrentMove;
 extern u16 gChosenMove;
 extern u16 gCalledMove;
 extern u8 gCritMultiplier;
+void AI_ApplyPostTypeDamageModifiers(u8 attacker, u8 defender);
 extern u16 gBattleWeather;
 extern u8 gLastUsedAbility;
 extern u8 gBattlerInMenuId;
