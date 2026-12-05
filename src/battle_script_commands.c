@@ -1641,7 +1641,7 @@ static bool8 TrySturdyEndure(void)
 {
     if (gBattleMons[gBattlerTarget].ability != ABILITY_STURDY
      || gBattleMons[gBattlerTarget].hp != gBattleMons[gBattlerTarget].maxHP
-     || gBattleMons[gBattlerTarget].hp <= gBattleMoveDamage
+     || gBattleMons[gBattlerTarget].hp > gBattleMoveDamage
      || gBattleMoveDamage <= 0
      || (gBattleMons[gBattlerTarget].status2 & STATUS2_SUBSTITUTE)
      || gProtectStructs[gBattlerTarget].confusionSelfDmg
