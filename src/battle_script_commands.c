@@ -6640,6 +6640,9 @@ static void Cmd_manipulatedamage(void)
     case DMG_DOUBLED:
         gBattleMoveDamage *= 2;
         break;
+    case DMG_MULTIPLIER_1_5:
+        gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
+        break;
     }
 
     gBattlescriptCurrInstr += 2;
@@ -8792,9 +8795,6 @@ static void Cmd_trydobeatup(void)
             gBattleMoveDamage *= (GetMonData(&party[gBattleCommunication[0]], MON_DATA_LEVEL) * 2 / 5 + 2);
             gBattleMoveDamage /= gSpeciesInfo[gBattleMons[gBattlerTarget].species].baseDefense;
             gBattleMoveDamage = (gBattleMoveDamage / 50) + 2;
-            if (gProtectStructs[gBattlerAttacker].helpingHand)
-                gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
-
             gBattleCommunication[0]++;
         }
         else if (beforeLoop != 0)
