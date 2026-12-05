@@ -454,7 +454,9 @@ struct BattleStruct
     u8 switchInItemsCounter;
     u8 field_DA; // battle tower related
     u8 turnSideTracker;
-    u8 fillerDC[0xDF-0xDC];
+    u8 pickupUsedHeldItemFlags;
+    u8 pickupProcessedFlags;
+    u8 fillerDE;
     u8 givenExpMons;
     u8 lastTakenMoveFrom[MAX_BATTLERS_COUNT * MAX_BATTLERS_COUNT * 2];
     u16 castformPalette[MAX_BATTLERS_COUNT][16];
@@ -483,10 +485,12 @@ extern struct BattleStruct *gBattleStruct;
         typeArg = gBattleMoves[move].type;                            \
 }
 
-#define IS_TYPE_PHYSICAL(moveType)(moveType < TYPE_MYSTERY)
-#define IS_TYPE_SPECIAL(moveType)(moveType > TYPE_MYSTERY)
+#define IS_MOVE_PHYSICAL(move) (gBattleMoves[(move)].category == MOVE_CATEGORY_PHYSICAL)
+#define IS_MOVE_SPECIAL(move)  (gBattleMoves[(move)].category == MOVE_CATEGORY_SPECIAL)
+#define IS_MOVE_STATUS(move)   (gBattleMoves[(move)].category == MOVE_CATEGORY_STATUS)
 
 #define TARGET_TURN_DAMAGED ((gSpecialStatuses[gBattlerTarget].physicalDmg != 0 || gSpecialStatuses[gBattlerTarget].specialDmg != 0))
+#define TARGET_TURN_DAMAGED_OR_SUBSTITUTE (gSpecialStatuses[gBattlerTarget].dmg > 0 && gSpecialStatuses[gBattlerTarget].dmg != 0xFFFF)
 
 #define IS_BATTLER_OF_TYPE(battlerId, type)((gBattleMons[battlerId].type1 == type || gBattleMons[battlerId].type2 == type))
 #define SET_BATTLER_TYPE(battlerId, type)   \
@@ -663,6 +667,7 @@ extern u16 gCurrentMove;
 extern u16 gChosenMove;
 extern u16 gCalledMove;
 extern u8 gCritMultiplier;
+void AI_ApplyPostTypeDamageModifiers(u8 attacker, u8 defender);
 extern u16 gBattleWeather;
 extern u8 gLastUsedAbility;
 extern u8 gBattlerInMenuId;

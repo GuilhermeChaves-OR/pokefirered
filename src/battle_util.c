@@ -31,7 +31,7 @@
 static const u16 sSoundMovesTable[] =
 {
     MOVE_GROWL, MOVE_ROAR, MOVE_SING, MOVE_SUPERSONIC, MOVE_SCREECH, MOVE_SNORE,
-    MOVE_UPROAR, MOVE_METAL_SOUND, MOVE_GRASS_WHISTLE, MOVE_HYPER_VOICE, SOUND_MOVES_END
+    MOVE_UPROAR, MOVE_METAL_SOUND, MOVE_GRASS_WHISTLE, MOVE_HYPER_VOICE, MOVE_PERISH_SONG, SOUND_MOVES_END
 };
 
 u8 GetBattlerForBattleScript(u8 caseId)
@@ -1057,6 +1057,74 @@ u8 DoBattlerEndTurnEffects(void)
                 return effect;
         }
     }
+    // Pickup runs after every battler's end-turn item effects have finished.
+    if (gBattleStruct->turnEffectsBattlerId >= gBattlersCount)
+    {
+        u8 i;
+
+        for (i = 0; i < gBattlersCount; i++)
+        {
+            u8 battler = gBattlerByTurnOrder[i];
+            u8 j;
+            u8 candidateCount = 0;
+            u8 candidateBattlers[MAX_BATTLERS_COUNT];
+            u8 battlerPosition;
+
+            if (gBattleStruct->pickupProcessedFlags & gBitTable[battler])
+                continue;
+            gBattleStruct->pickupProcessedFlags |= gBitTable[battler];
+            gActiveBattler = gBattlerAttacker = battler;
+
+            if ((gAbsentBattlerFlags & gBitTable[battler])
+             || gBattleMons[battler].ability != ABILITY_PICKUP
+             || gBattleMons[battler].item != ITEM_NONE
+             || gBattleMons[battler].hp == 0)
+                continue;
+
+            battlerPosition = GetBattlerPosition(battler);
+            for (j = 0; j < gBattlersCount; j++)
+            {
+                u8 position;
+
+                if (j == battler
+                 || (gAbsentBattlerFlags & gBitTable[j])
+                 || gBattleMons[j].hp == 0
+                 || !(gBattleStruct->pickupUsedHeldItemFlags & gBitTable[j])
+                 || gBattleStruct->usedHeldItems[j] == ITEM_NONE)
+                    continue;
+
+                position = GetBattlerPosition(j);
+                if (position != (battlerPosition ^ BIT_SIDE)
+                 && position != (battlerPosition ^ BIT_FLANK))
+                    continue;
+
+                candidateBattlers[candidateCount++] = j;
+            }
+
+            if (candidateCount != 0)
+            {
+                u8 itemBattler = candidateBattlers[Random() % candidateCount];
+                u16 item = gBattleStruct->usedHeldItems[itemBattler];
+
+                gBattleMons[battler].item = item;
+                gBattleStruct->usedHeldItems[itemBattler] = ITEM_NONE;
+                gBattleStruct->pickupUsedHeldItemFlags &= ~gBitTable[itemBattler];
+                gLastUsedItem = item;
+                gLastUsedAbility = ABILITY_PICKUP;
+                RecordAbilityBattle(battler, ABILITY_PICKUP);
+                gBattleScripting.battler = battler;
+                BtlController_EmitSetMonData(BUFFER_A, REQUEST_HELDITEM_BATTLE, 0,
+                                             sizeof(gBattleMons[battler].item),
+                                             &gBattleMons[battler].item);
+                MarkBattlerForControllerExec(battler);
+                BattleScriptPushCursorAndCallback(BattleScript_PickupActivates);
+                return 1;
+            }
+        }
+
+        gBattleStruct->pickupUsedHeldItemFlags = 0;
+        gBattleStruct->pickupProcessedFlags = 0;
+    }
     gHitMarker &= ~(HITMARKER_GRUDGE | HITMARKER_SKIP_DMG_TRACK);
     return 0;
 }
@@ -1643,6 +1711,54 @@ u8 CastformDataTypeChange(u8 battler)
     return formChange;
 }
 
+static bool8 MoveHasFlinchEffect(u16 move)
+{
+    switch (gBattleMoves[move].effect)
+    {
+    case EFFECT_FLINCH_HIT:
+    case EFFECT_FLINCH_MINIMIZE_HIT:
+    case EFFECT_FAKE_OUT:
+    case EFFECT_SKY_ATTACK:
+        return TRUE;
+    case EFFECT_SECRET_POWER:
+        return gBattleTerrain == BATTLE_TERRAIN_CAVE;
+    default:
+        return FALSE;
+    }
+}
+
+bool8 TryStenchFlinch(void)
+{
+    u8 holdEffect;
+
+    if (gBattleMons[gBattlerAttacker].ability != ABILITY_STENCH)
+        return FALSE;
+
+    if (gBattleMons[gBattlerAttacker].item == ITEM_ENIGMA_BERRY)
+        holdEffect = gEnigmaBerries[gBattlerAttacker].holdEffect;
+    else
+        holdEffect = ItemId_GetHoldEffect(gBattleMons[gBattlerAttacker].item);
+
+    if (gBattleMons[gBattlerTarget].hp == 0
+     || GetBattlerSide(gBattlerAttacker) == GetBattlerSide(gBattlerTarget)
+     || (gBattleMons[gBattlerTarget].status2 & STATUS2_SUBSTITUTE)
+     || (gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
+     || !TARGET_TURN_DAMAGED
+     || holdEffect == HOLD_EFFECT_FLINCH
+     || MoveHasFlinchEffect(gCurrentMove)
+     || (gHitMarker & HITMARKER_UNABLE_TO_USE_MOVE)
+     || (Random() % 10) != 0)
+        return FALSE;
+
+    gLastUsedAbility = ABILITY_STENCH;
+    RecordAbilityBattle(gBattlerAttacker, ABILITY_STENCH);
+    gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_FLINCH;
+    BattleScriptPushCursor();
+    gBattlescriptCurrInstr = BattleScript_ApplySecondaryEffect;
+    gHitMarker |= HITMARKER_STATUS_ABILITY_EFFECT;
+    return TRUE;
+}
+
 u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveArg)
 {
     u8 effect = 0;
@@ -1746,27 +1862,30 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                 }
                 break;
             case ABILITY_DRIZZLE:
-                if (!(gBattleWeather & B_WEATHER_RAIN_PERMANENT))
+                if (!(gBattleWeather & B_WEATHER_RAIN))
                 {
-                    gBattleWeather = (B_WEATHER_RAIN_PERMANENT | B_WEATHER_RAIN_TEMPORARY);
+                    gBattleWeather = B_WEATHER_RAIN_TEMPORARY;
+                    gWishFutureKnock.weatherDuration = 5;
                     BattleScriptPushCursorAndCallback(BattleScript_DrizzleActivates);
                     gBattleScripting.battler = battler;
                     effect++;
                 }
                 break;
             case ABILITY_SAND_STREAM:
-                if (!(gBattleWeather & B_WEATHER_SANDSTORM_PERMANENT))
+                if (!(gBattleWeather & B_WEATHER_SANDSTORM))
                 {
-                    gBattleWeather = B_WEATHER_SANDSTORM;
+                    gBattleWeather = B_WEATHER_SANDSTORM_TEMPORARY;
+                    gWishFutureKnock.weatherDuration = 5;
                     BattleScriptPushCursorAndCallback(BattleScript_SandstreamActivates);
                     gBattleScripting.battler = battler;
                     effect++;
                 }
                 break;
             case ABILITY_DROUGHT:
-                if (!(gBattleWeather & B_WEATHER_SUN_PERMANENT))
+                if (!(gBattleWeather & B_WEATHER_SUN))
                 {
-                    gBattleWeather = B_WEATHER_SUN;
+                    gBattleWeather = B_WEATHER_SUN_TEMPORARY;
+                    gWishFutureKnock.weatherDuration = 5;
                     BattleScriptPushCursorAndCallback(BattleScript_DroughtActivates);
                     gBattleScripting.battler = battler;
                     effect++;
@@ -1894,7 +2013,7 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                 switch (gLastUsedAbility)
                 {
                 case ABILITY_VOLT_ABSORB:
-                    if (moveType == TYPE_ELECTRIC && gBattleMoves[move].power != 0)
+                    if (moveType == TYPE_ELECTRIC)
                     {
                         if (gProtectStructs[gBattlerAttacker].notFirstStrike)
                             gBattlescriptCurrInstr = BattleScript_MoveHPDrain;
@@ -1905,7 +2024,7 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                     }
                     break;
                 case ABILITY_WATER_ABSORB:
-                    if (moveType == TYPE_WATER && gBattleMoves[move].power != 0)
+                    if (moveType == TYPE_WATER)
                     {
                         if (gProtectStructs[gBattlerAttacker].notFirstStrike)
                             gBattlescriptCurrInstr = BattleScript_MoveHPDrain;
@@ -1916,7 +2035,7 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                     }
                     break;
                 case ABILITY_FLASH_FIRE:
-                    if (moveType == TYPE_FIRE && !(gBattleMons[battler].status1 & STATUS1_FREEZE))
+                    if (moveType == TYPE_FIRE)
                     {
                         if (!(gBattleResources->flags->flags[battler] & RESOURCE_FLAG_FLASH_FIRE))
                         {
@@ -1981,12 +2100,12 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                 break;
             case ABILITY_ROUGH_SKIN:
                 if (!(gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
+                 && TARGET_TURN_DAMAGED_OR_SUBSTITUTE
                  && gBattleMons[gBattlerAttacker].hp != 0
                  && !gProtectStructs[gBattlerAttacker].confusionSelfDmg
-                 && TARGET_TURN_DAMAGED
                  && (gBattleMoves[move].flags & FLAG_MAKES_CONTACT))
                 {
-                    gBattleMoveDamage = gBattleMons[gBattlerAttacker].maxHP / 16;
+                    gBattleMoveDamage = gBattleMons[gBattlerAttacker].maxHP / 8;
                     if (gBattleMoveDamage == 0)
                         gBattleMoveDamage = 1;
                     BattleScriptPushCursor();
@@ -1998,19 +2117,23 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                 if (!(gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
                  && gBattleMons[gBattlerAttacker].hp != 0
                  && !gProtectStructs[gBattlerAttacker].confusionSelfDmg
-                 && TARGET_TURN_DAMAGED
+                 && TARGET_TURN_DAMAGED_OR_SUBSTITUTE
                  && (gBattleMoves[move].flags & FLAG_MAKES_CONTACT)
-                 && (Random() % 10) == 0)
+                 && !IS_BATTLER_OF_TYPE(gBattlerAttacker, TYPE_GRASS))
                 {
-                    do
-                    {
-                        gBattleCommunication[MOVE_EFFECT_BYTE] = Random() & 3;
-                    } while (gBattleCommunication[MOVE_EFFECT_BYTE] == 0);
+                    u8 roll = Random() % 100;
 
-                    if (gBattleCommunication[MOVE_EFFECT_BYTE] == MOVE_EFFECT_BURN)
-                        gBattleCommunication[MOVE_EFFECT_BYTE] += 2; // 5 MOVE_EFFECT_PARALYSIS
+                    // Gen V onward: 9% poison, 10% paralysis, 11% sleep.
+                    if (roll < 9)
+                        gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_POISON;
+                    else if (roll < 19)
+                        gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_PARALYSIS;
+                    else if (roll < 30)
+                        gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_SLEEP;
+                    else
+                        break;
 
-                    gBattleCommunication[MOVE_EFFECT_BYTE] += MOVE_EFFECT_AFFECTS_USER;
+                    gBattleCommunication[MOVE_EFFECT_BYTE] |= MOVE_EFFECT_AFFECTS_USER;
                     BattleScriptPushCursor();
                     gBattlescriptCurrInstr = BattleScript_ApplySecondaryEffect;
                     gHitMarker |= HITMARKER_STATUS_ABILITY_EFFECT;
@@ -2021,9 +2144,9 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                 if (!(gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
                  && gBattleMons[gBattlerAttacker].hp != 0
                  && !gProtectStructs[gBattlerAttacker].confusionSelfDmg
-                 && TARGET_TURN_DAMAGED
+                 && TARGET_TURN_DAMAGED_OR_SUBSTITUTE
                  && (gBattleMoves[move].flags & FLAG_MAKES_CONTACT)
-                 && (Random() % 3) == 0)
+                 && (Random() % 10) < 3)
                 {
                     gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_AFFECTS_USER | MOVE_EFFECT_POISON;
                     BattleScriptPushCursor();
@@ -2036,9 +2159,9 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                 if (!(gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
                  && gBattleMons[gBattlerAttacker].hp != 0
                  && !gProtectStructs[gBattlerAttacker].confusionSelfDmg
-                 && TARGET_TURN_DAMAGED
+                 && TARGET_TURN_DAMAGED_OR_SUBSTITUTE
                  && (gBattleMoves[move].flags & FLAG_MAKES_CONTACT)
-                 && (Random() % 3) == 0)
+                 && (Random() % 10) < 3)
                 {
                     gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_AFFECTS_USER | MOVE_EFFECT_PARALYSIS;
                     BattleScriptPushCursor();
@@ -2052,8 +2175,8 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                  && gBattleMons[gBattlerAttacker].hp != 0
                  && !gProtectStructs[gBattlerAttacker].confusionSelfDmg
                  && (gBattleMoves[move].flags & FLAG_MAKES_CONTACT)
-                 && TARGET_TURN_DAMAGED
-                 && (Random() % 3) == 0)
+                 && TARGET_TURN_DAMAGED_OR_SUBSTITUTE
+                 && (Random() % 10) < 3)
                 {
                     gBattleCommunication[MOVE_EFFECT_BYTE] = MOVE_EFFECT_AFFECTS_USER | MOVE_EFFECT_BURN;
                     BattleScriptPushCursor();
@@ -2067,9 +2190,10 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                  && gBattleMons[gBattlerAttacker].hp != 0
                  && !gProtectStructs[gBattlerAttacker].confusionSelfDmg
                  && (gBattleMoves[move].flags & FLAG_MAKES_CONTACT)
-                 && TARGET_TURN_DAMAGED
+                 && TARGET_TURN_DAMAGED_OR_SUBSTITUTE
                  && gBattleMons[gBattlerTarget].hp != 0
-                 && (Random() % 3) == 0
+                 && !(gBattleMons[gBattlerAttacker].status2 & STATUS2_SUBSTITUTE)
+                 && (Random() % 10) < 3
                  && gBattleMons[gBattlerAttacker].ability != ABILITY_OBLIVIOUS
                  && GetGenderFromSpeciesAndPersonality(speciesAtk, pidAtk) != GetGenderFromSpeciesAndPersonality(speciesDef, pidDef)
                  && !(gBattleMons[gBattlerAttacker].status2 & STATUS2_INFATUATION)
@@ -2211,6 +2335,13 @@ u8 AbilityBattleEffects(u8 caseID, u8 battler, u8 ability, u8 special, u16 moveA
                 BattleScriptPushCursor();
                 gBattlescriptCurrInstr = BattleScript_SynchronizeActivates;
                 gHitMarker |= HITMARKER_STATUS_ABILITY_EFFECT;
+                effect++;
+            }
+            else if (special == 0
+                  && (gBattleMoves[gCurrentMove].effect != EFFECT_MULTI_HIT)
+                  && (gBattleMoves[gCurrentMove].effect != EFFECT_TRIPLE_KICK)
+                  && TryStenchFlinch())
+            {
                 effect++;
             }
             break;
@@ -3051,6 +3182,30 @@ void HandleAction_RunBattleScript(void) // identical to RunBattleScriptCommands
         gBattleScriptingCommandsTable[*gBattlescriptCurrInstr]();
 }
 
+u8 GetLightningRodRedirectTarget(u8 attacker, u8 target)
+{
+    u8 battlerId;
+    u8 redirectTarget = MAX_BATTLERS_COUNT;
+    u16 highestSpeed = 0;
+
+    for (battlerId = 0; battlerId < gBattlersCount; battlerId++)
+    {
+        if (battlerId == attacker || battlerId == target
+         || (gAbsentBattlerFlags & gBitTable[battlerId])
+         || gBattleMons[battlerId].hp == 0
+         || gBattleMons[battlerId].ability != ABILITY_LIGHTNING_ROD)
+            continue;
+
+        if (redirectTarget == MAX_BATTLERS_COUNT || gBattleMons[battlerId].speed > highestSpeed)
+        {
+            redirectTarget = battlerId;
+            highestSpeed = gBattleMons[battlerId].speed;
+        }
+    }
+
+    return redirectTarget;
+}
+
 u8 GetMoveTarget(u16 move, u8 setTarget)
 {
     u8 targetBattler = 0;
@@ -3076,12 +3231,15 @@ u8 GetMoveTarget(u16 move, u8 setTarget)
                 targetBattler = Random() % gBattlersCount;
             } while (targetBattler == gBattlerAttacker || side == GetBattlerSide(targetBattler) || gAbsentBattlerFlags & gBitTable[targetBattler]);
             if (gBattleMoves[move].type == TYPE_ELECTRIC
-                && AbilityBattleEffects(ABILITYEFFECT_COUNT_OTHER_SIDE, gBattlerAttacker, ABILITY_LIGHTNING_ROD, 0, 0)
                 && gBattleMons[targetBattler].ability != ABILITY_LIGHTNING_ROD)
             {
-                targetBattler ^= BIT_FLANK;
-                RecordAbilityBattle(targetBattler, gBattleMons[targetBattler].ability);
-                gSpecialStatuses[targetBattler].lightningRodRedirected = 1;
+                u8 redirectTarget = GetLightningRodRedirectTarget(gBattlerAttacker, targetBattler);
+                if (redirectTarget != MAX_BATTLERS_COUNT)
+                {
+                    targetBattler = redirectTarget;
+                    RecordAbilityBattle(targetBattler, ABILITY_LIGHTNING_ROD);
+                    gSpecialStatuses[targetBattler].lightningRodRedirected = 1;
+                }
             }
         }
         break;

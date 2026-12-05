@@ -2,18 +2,27 @@ name: CI
 
 on:
   push:
-    branches: [ master ]
+    branches: [ master, feature/firered-modernization ]
   pull_request:
+
+# Keep only the newest CI run for this workflow and branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       GAME_VERSION: FIRERED
       GAME_LANGUAGE: ENGLISH
       GAME_REVISION: 0
       MODERN: 0
-      COMPARE: 1
+      # Compare with the original ROM only on pushes to master.
+      # The modernization branch intentionally produces a different ROM.
+      COMPARE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && '1' || '0' }}
     steps:
       - name: Checkout
         uses: actions/checkout@master
@@ -25,7 +34,7 @@ jobs:
           repository: 'pret/agbcc'
 
       - name: Checkout symbols
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         uses: actions/checkout@master
         with:
           path: 'symbols'
@@ -89,13 +98,13 @@ jobs:
           make -j${nproc} all
 
       - name: Move symfiles
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         run: |
           cp *.sym symbols/
           echo "SYMBOLS_COMMIT_MSG=$( git log --format=%s ${GITHUB_SHA} )" >> $GITHUB_ENV
 
       - name: Update symfiles
-        if: ${{ github.event_name == 'push' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         uses: EndBug/add-and-commit@v7
         with:
           branch: symbols

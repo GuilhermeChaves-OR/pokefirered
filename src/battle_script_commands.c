@@ -47,6 +47,9 @@ extern const u8 *const gBattleScriptsForMoveEffects[];
 #define TAG_LVLUP_BANNER_MON_ICON 55130
 
 static bool8 IsTwoTurnsMove(u16 move);
+static inline void ApplyRandomDmgMultiplier(void);
+static bool8 sDamageRandomApplied;
+static void ApplyPostTypeDamageModifiers(void);
 static void TrySetDestinyBondToHappen(void);
 static u8 AttacksThisTurn(u8 battlerId, u16 move); // Note: returns 1 if it's a charging turn, otherwise 2.
 static void CheckWonderGuardAndLevitate(void);
@@ -585,7 +588,7 @@ static const struct StatFractions sAccuracyStageRatios[] =
 };
 
 // The chance is 1/N for each stage.
-static const u16 sCriticalHitChance[] = {16, 8, 4, 3, 2};
+static const u16 sCriticalHitChance[] = {24, 8, 2, 1}; // Gen VI+ critical stages: 1/24, 1/8, 1/2, guaranteed.
 
 static const u32 sStatusFlagsForMoveEffects[NUM_MOVE_EFFECTS] =
 {
@@ -1042,7 +1045,10 @@ static void Cmd_accuracycheck(void)
         if (AccuracyCalcHelper(move))
             return;
 
-        if (gBattleMons[gBattlerTarget].status2 & STATUS2_FORESIGHT)
+        // Gen VI onward: Keen Eye ignores the target's evasion stages.
+        if ((gBattleMons[gBattlerTarget].status2 & STATUS2_FORESIGHT)
+         || gBattleMons[gBattlerAttacker].ability == ABILITY_KEEN_EYE
+         || gBattleMons[gBattlerAttacker].ability == ABILITY_ILLUMINATE)
         {
             u8 acc = gBattleMons[gBattlerAttacker].statStages[STAT_ACC];
             buff = acc;
@@ -1070,7 +1076,7 @@ static void Cmd_accuracycheck(void)
             calc = (calc * 130) / 100; // 1.3 compound eyes boost
         if (WEATHER_HAS_EFFECT && gBattleMons[gBattlerTarget].ability == ABILITY_SAND_VEIL && gBattleWeather & B_WEATHER_SANDSTORM)
             calc = (calc * 80) / 100; // 1.2 sand veil loss
-        if (gBattleMons[gBattlerAttacker].ability == ABILITY_HUSTLE && IS_TYPE_PHYSICAL(type))
+        if (gBattleMons[gBattlerAttacker].ability == ABILITY_HUSTLE && IS_MOVE_PHYSICAL(move))
             calc = (calc * 80) / 100; // 1.2 hustle loss
 
         if (gBattleMons[gBattlerTarget].item == ITEM_ENIGMA_BERRY)
@@ -1172,6 +1178,8 @@ static void Cmd_critcalc(void)
     u8 holdEffect;
     u16 item, critChance;
 
+    sDamageRandomApplied = FALSE;
+
     item = gBattleMons[gBattlerAttacker].item;
 
     if (item == ITEM_ENIGMA_BERRY)
@@ -1209,15 +1217,17 @@ static void Cmd_critcalc(void)
 static void Cmd_damagecalc(void)
 {
     u16 sideStatus = gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)];
+
+    sDamageRandomApplied = FALSE;
     gBattleMoveDamage = CalculateBaseDamage(&gBattleMons[gBattlerAttacker], &gBattleMons[gBattlerTarget], gCurrentMove,
                                             sideStatus, gDynamicBasePower,
                                             gBattleStruct->dynamicMoveType, gBattlerAttacker, gBattlerTarget);
-    gBattleMoveDamage = gBattleMoveDamage * gCritMultiplier * gBattleScripting.dmgMultiplier;
+    if (gCritMultiplier == 2)
+        gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
 
-    if (gStatuses3[gBattlerAttacker] & STATUS3_CHARGED_UP && gBattleMoves[gCurrentMove].type == TYPE_ELECTRIC)
-        gBattleMoveDamage *= 2;
-    if (gProtectStructs[gBattlerAttacker].helpingHand)
-        gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
+    // In Gen VI+, the random roll is applied before STAB and type effectiveness.
+    ApplyRandomDmgMultiplier();
+    sDamageRandomApplied = TRUE;
 
     gBattlescriptCurrInstr++;
 }
@@ -1229,51 +1239,156 @@ void AI_CalcDmg(u8 attacker, u8 defender)
                                             sideStatus, gDynamicBasePower,
                                             gBattleStruct->dynamicMoveType, attacker, defender);
     gDynamicBasePower = 0;
-    gBattleMoveDamage = gBattleMoveDamage * gCritMultiplier * gBattleScripting.dmgMultiplier;
-
-    if (gStatuses3[attacker] & STATUS3_CHARGED_UP && gBattleMoves[gCurrentMove].type == TYPE_ELECTRIC)
-        gBattleMoveDamage *= 2;
-    if (gProtectStructs[attacker].helpingHand)
-        gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
+    if (gCritMultiplier == 2)
+        gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
 }
 
-static void ModulateDmgByType(u8 multiplier)
+// The AI calls this after applying its simulated random roll and type effectiveness.
+void AI_ApplyPostTypeDamageModifiers(u8 attacker, u8 defender)
 {
-    gBattleMoveDamage = gBattleMoveDamage * multiplier / 10;
-    if (gBattleMoveDamage == 0 && multiplier != 0)
-        gBattleMoveDamage = 1;
+    u8 oldAttacker = gBattlerAttacker;
+    u8 oldTarget = gBattlerTarget;
 
-    switch (multiplier)
+    gBattlerAttacker = attacker;
+    gBattlerTarget = defender;
+    ApplyPostTypeDamageModifiers();
+    gBattlerAttacker = oldAttacker;
+    gBattlerTarget = oldTarget;
+}
+
+// Applies the net effectiveness for both defending types in one operation.
+// This avoids extra integer rounding for a 4x resistance (0.25x multiplier).
+static void ApplyNetTypeEffectiveness(u16 move, s8 stage, bool8 isImmune, u8 *flags)
+{
+    *flags &= ~(MOVE_RESULT_NOT_VERY_EFFECTIVE | MOVE_RESULT_SUPER_EFFECTIVE);
+
+    if (isImmune)
     {
-    case TYPE_MUL_NO_EFFECT:
-        gMoveResultFlags |= MOVE_RESULT_DOESNT_AFFECT_FOE;
-        gMoveResultFlags &= ~MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        gMoveResultFlags &= ~MOVE_RESULT_SUPER_EFFECTIVE;
+        gBattleMoveDamage = 0;
+        *flags |= MOVE_RESULT_DOESNT_AFFECT_FOE;
+        return;
+    }
+
+    if (gBattleMoves[move].power == 0)
+        return;
+
+    *flags &= ~MOVE_RESULT_DOESNT_AFFECT_FOE;
+
+    switch (stage)
+    {
+    case -2:
+    case -1:
+        // Apply one 0.5x step per resisting type, truncating after each step.
+        // Do not force 1 HP here; the minimum-damage check occurs after final modifiers.
+        for (s8 i = 0; i > stage; i--)
+            gBattleMoveDamage /= 2;
+        *flags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
         break;
-    case TYPE_MUL_NOT_EFFECTIVE:
-        if (gBattleMoves[gCurrentMove].power && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
-        {
-            if (gMoveResultFlags & MOVE_RESULT_SUPER_EFFECTIVE)
-                gMoveResultFlags &= ~MOVE_RESULT_SUPER_EFFECTIVE;
-            else
-                gMoveResultFlags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        }
+    case 1:
+        gBattleMoveDamage *= 2;
+        *flags |= MOVE_RESULT_SUPER_EFFECTIVE;
         break;
-    case TYPE_MUL_SUPER_EFFECTIVE:
-        if (gBattleMoves[gCurrentMove].power && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
-        {
-            if (gMoveResultFlags & MOVE_RESULT_NOT_VERY_EFFECTIVE)
-                gMoveResultFlags &= ~MOVE_RESULT_NOT_VERY_EFFECTIVE;
-            else
-                gMoveResultFlags |= MOVE_RESULT_SUPER_EFFECTIVE;
-        }
+    case 2:
+        gBattleMoveDamage *= 4;
+        *flags |= MOVE_RESULT_SUPER_EFFECTIVE;
+        break;
+    default:
         break;
     }
 }
 
-static void Cmd_typecalc(void)
+
+
+// Calculate the net type matchup before applying any integer rounding.
+// A weakness and a resistance cancel each other, as in modern generations.
+static s8 GetTypeEffectivenessStage(u8 moveType, u8 type1, u8 type2, bool8 hasForesight, bool8 *isImmune)
 {
     s32 i = 0;
+    s8 stage = 0;
+
+    *isImmune = FALSE;
+    while (TYPE_EFFECT_ATK_TYPE(i) != TYPE_ENDTABLE)
+    {
+        if (TYPE_EFFECT_ATK_TYPE(i) == TYPE_FORESIGHT)
+        {
+            if (hasForesight)
+                break;
+            i += 3;
+            continue;
+        }
+
+        if (TYPE_EFFECT_ATK_TYPE(i) == moveType)
+        {
+            if (TYPE_EFFECT_DEF_TYPE(i) == type1)
+            {
+                if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_NO_EFFECT)
+                    *isImmune = TRUE;
+                else if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_NOT_EFFECTIVE)
+                    stage--;
+                else if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_SUPER_EFFECTIVE)
+                    stage++;
+            }
+
+            if (type2 != type1 && TYPE_EFFECT_DEF_TYPE(i) == type2)
+            {
+                if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_NO_EFFECT)
+                    *isImmune = TRUE;
+                else if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_NOT_EFFECTIVE)
+                    stage--;
+                else if (TYPE_EFFECT_MULTIPLIER(i) == TYPE_MUL_SUPER_EFFECTIVE)
+                    stage++;
+            }
+        }
+        i += 3;
+    }
+    return stage;
+}
+
+static bool8 TryLightningRod(void)
+{
+    u8 moveType;
+
+    if (gBattlerTarget == gBattlerAttacker
+     || gBattleMons[gBattlerTarget].ability != ABILITY_LIGHTNING_ROD)
+        return FALSE;
+
+    GET_MOVE_TYPE(gCurrentMove, moveType);
+    if (moveType != TYPE_ELECTRIC)
+        return FALSE;
+
+    gLastUsedAbility = ABILITY_LIGHTNING_ROD;
+    RecordAbilityBattle(gBattlerTarget, gLastUsedAbility);
+    gMoveResultFlags |= MOVE_RESULT_MISSED | MOVE_RESULT_DOESNT_AFFECT_FOE;
+    gLastLandedMoves[gBattlerTarget] = 0;
+    gLastHitByType[gBattlerTarget] = 0;
+    gProtectStructs[gBattlerAttacker].targetNotAffected = 1;
+    gBattleMoveDamage = 0;
+
+    PREPARE_STAT_BUFFER(gBattleTextBuff1, STAT_SPATK);
+    gBattleScripting.battler = gBattlerTarget;
+    gEffectBattler = gBattlerTarget;
+    SET_STATCHANGER(STAT_SPATK, 1, FALSE);
+    gBattleScripting.animArg1 = 14 + STAT_SPATK;
+    gBattleScripting.animArg2 = 0;
+
+    if (gBattleMons[gBattlerTarget].statStages[STAT_SPATK] < MAX_STAT_STAGE)
+    {
+        gBattleMons[gBattlerTarget].statStages[STAT_SPATK]++;
+        gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_DEFENDER_STAT_ROSE;
+    }
+    else
+    {
+        gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_STAT_WONT_INCREASE;
+    }
+
+    BattleScriptPush(gBattlescriptCurrInstr + 1);
+    gBattlescriptCurrInstr = BattleScript_LightningRodActivates;
+    return TRUE;
+}
+
+static void Cmd_typecalc(void)
+{
+
     u8 moveType;
 
     if (gCurrentMove == MOVE_STRUGGLE)
@@ -1283,6 +1398,10 @@ static void Cmd_typecalc(void)
     }
 
     GET_MOVE_TYPE(gCurrentMove, moveType);
+
+    // Damaging moves reach type calculation after the accuracy check.
+    if (gBattleMoves[gCurrentMove].power != 0 && TryLightningRod())
+        return;
 
     // check stab
     if (IS_BATTLER_OF_TYPE(gBattlerAttacker, moveType))
@@ -1302,30 +1421,18 @@ static void Cmd_typecalc(void)
     }
     else
     {
-        while (TYPE_EFFECT_ATK_TYPE(i) != TYPE_ENDTABLE)
-        {
-            if (TYPE_EFFECT_ATK_TYPE(i) == TYPE_FORESIGHT)
-            {
-                if (gBattleMons[gBattlerTarget].status2 & STATUS2_FORESIGHT)
-                    break;
-                i += 3;
-                continue;
-            }
-            else if (TYPE_EFFECT_ATK_TYPE(i) == moveType)
-            {
-                // check type1
-                if (TYPE_EFFECT_DEF_TYPE(i) == gBattleMons[gBattlerTarget].type1)
-                    ModulateDmgByType(TYPE_EFFECT_MULTIPLIER(i));
-                // check type2
-                if (TYPE_EFFECT_DEF_TYPE(i) == gBattleMons[gBattlerTarget].type2 &&
-                    gBattleMons[gBattlerTarget].type1 != gBattleMons[gBattlerTarget].type2)
-                    ModulateDmgByType(TYPE_EFFECT_MULTIPLIER(i));
-            }
-            i += 3;
-        }
+        bool8 isImmune;
+        s8 effectivenessStage = GetTypeEffectivenessStage(moveType,
+                                                          gBattleMons[gBattlerTarget].type1,
+                                                          gBattleMons[gBattlerTarget].type2,
+                                                          (gBattleMons[gBattlerTarget].status2 & STATUS2_FORESIGHT) != 0,
+                                                          &isImmune);
+        ApplyNetTypeEffectiveness(gCurrentMove, effectivenessStage, isImmune, &gMoveResultFlags);
     }
 
-    if (gBattleMons[gBattlerTarget].ability == ABILITY_WONDER_GUARD && AttacksThisTurn(gBattlerAttacker, gCurrentMove) == 2
+    if (gBattleMons[gBattlerTarget].ability == ABILITY_WONDER_GUARD
+     && !(gMoveResultFlags & MOVE_RESULT_DOESNT_AFFECT_FOE)
+     && AttacksThisTurn(gBattlerAttacker, gCurrentMove) == 2
      && (!(gMoveResultFlags & MOVE_RESULT_SUPER_EFFECTIVE) || ((gMoveResultFlags & (MOVE_RESULT_SUPER_EFFECTIVE | MOVE_RESULT_NOT_VERY_EFFECTIVE)) == (MOVE_RESULT_SUPER_EFFECTIVE | MOVE_RESULT_NOT_VERY_EFFECTIVE)))
      && gBattleMoves[gCurrentMove].power)
     {
@@ -1406,7 +1513,9 @@ static void CheckWonderGuardAndLevitate(void)
         i += 3;
     }
 
-    if (gBattleMons[gBattlerTarget].ability == ABILITY_WONDER_GUARD && AttacksThisTurn(gBattlerAttacker, gCurrentMove) == 2)
+    if (gBattleMons[gBattlerTarget].ability == ABILITY_WONDER_GUARD
+     && !(gMoveResultFlags & MOVE_RESULT_DOESNT_AFFECT_FOE)
+     && AttacksThisTurn(gBattlerAttacker, gCurrentMove) == 2)
     {
         if (((flags & 2) || !(flags & 1)) && gBattleMoves[gCurrentMove].power)
         {
@@ -1417,44 +1526,10 @@ static void CheckWonderGuardAndLevitate(void)
     }
 }
 
-// Same as ModulateDmgByType except different arguments
-static void ModulateDmgByType2(u8 multiplier, u16 move, u8 *flags)
-{
-    gBattleMoveDamage = gBattleMoveDamage * multiplier / 10;
-    if (gBattleMoveDamage == 0 && multiplier != 0)
-        gBattleMoveDamage = 1;
-
-    switch (multiplier)
-    {
-    case TYPE_MUL_NO_EFFECT:
-        *flags |= MOVE_RESULT_DOESNT_AFFECT_FOE;
-        *flags &= ~MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        *flags &= ~MOVE_RESULT_SUPER_EFFECTIVE;
-        break;
-    case TYPE_MUL_NOT_EFFECTIVE:
-        if (gBattleMoves[move].power && !(*flags & MOVE_RESULT_NO_EFFECT))
-        {
-            if (*flags & MOVE_RESULT_SUPER_EFFECTIVE)
-                *flags &= ~MOVE_RESULT_SUPER_EFFECTIVE;
-            else
-                *flags |= MOVE_RESULT_NOT_VERY_EFFECTIVE;
-        }
-        break;
-    case TYPE_MUL_SUPER_EFFECTIVE:
-        if (gBattleMoves[move].power && !(*flags & MOVE_RESULT_NO_EFFECT))
-        {
-            if (*flags & MOVE_RESULT_NOT_VERY_EFFECTIVE)
-                *flags &= ~MOVE_RESULT_NOT_VERY_EFFECTIVE;
-            else
-                *flags |= MOVE_RESULT_SUPER_EFFECTIVE;
-        }
-        break;
-    }
-}
 
 u8 TypeCalc(u16 move, u8 attacker, u8 defender)
 {
-    s32 i = 0;
+
     u8 flags = 0;
     u8 moveType;
 
@@ -1476,28 +1551,13 @@ u8 TypeCalc(u16 move, u8 attacker, u8 defender)
     }
     else
     {
-        while (TYPE_EFFECT_ATK_TYPE(i) != TYPE_ENDTABLE)
-        {
-            if (TYPE_EFFECT_ATK_TYPE(i) == TYPE_FORESIGHT)
-            {
-                if (gBattleMons[defender].status2 & STATUS2_FORESIGHT)
-                    break;
-                i += 3;
-                continue;
-            }
-
-            else if (TYPE_EFFECT_ATK_TYPE(i) == moveType)
-            {
-                // check type1
-                if (TYPE_EFFECT_DEF_TYPE(i) == gBattleMons[defender].type1)
-                    ModulateDmgByType2(TYPE_EFFECT_MULTIPLIER(i), move, &flags);
-                // check type2
-                if (TYPE_EFFECT_DEF_TYPE(i) == gBattleMons[defender].type2 &&
-                    gBattleMons[defender].type1 != gBattleMons[defender].type2)
-                    ModulateDmgByType2(TYPE_EFFECT_MULTIPLIER(i), move, &flags);
-            }
-            i += 3;
-        }
+        bool8 isImmune;
+        s8 effectivenessStage = GetTypeEffectivenessStage(moveType,
+                                                          gBattleMons[defender].type1,
+                                                          gBattleMons[defender].type2,
+                                                          (gBattleMons[defender].status2 & STATUS2_FORESIGHT) != 0,
+                                                          &isImmune);
+        ApplyNetTypeEffectiveness(move, effectivenessStage, isImmune, &flags);
     }
 
     if (gBattleMons[defender].ability == ABILITY_WONDER_GUARD && !(flags & MOVE_RESULT_MISSED)
@@ -1512,7 +1572,7 @@ u8 TypeCalc(u16 move, u8 attacker, u8 defender)
 
 u8 AI_TypeCalc(u16 move, u16 targetSpecies, u8 targetAbility)
 {
-    s32 i = 0;
+
     u8 flags = 0;
     u8 type1 = gSpeciesInfo[targetSpecies].types[0], type2 = gSpeciesInfo[targetSpecies].types[1];
     u8 moveType;
@@ -1528,24 +1588,9 @@ u8 AI_TypeCalc(u16 move, u16 targetSpecies, u8 targetAbility)
     }
     else
     {
-        while (TYPE_EFFECT_ATK_TYPE(i) != TYPE_ENDTABLE)
-        {
-            if (TYPE_EFFECT_ATK_TYPE(i) == TYPE_FORESIGHT)
-            {
-                i += 3;
-                continue;
-            }
-            if (TYPE_EFFECT_ATK_TYPE(i) == moveType)
-            {
-                // check type1
-                if (TYPE_EFFECT_DEF_TYPE(i) == type1)
-                    ModulateDmgByType2(TYPE_EFFECT_MULTIPLIER(i), move, &flags);
-                // check type2
-                if (TYPE_EFFECT_DEF_TYPE(i) == type2 && type1 != type2)
-                    ModulateDmgByType2(TYPE_EFFECT_MULTIPLIER(i), move, &flags);
-            }
-            i += 3;
-        }
+        bool8 isImmune;
+        s8 effectivenessStage = GetTypeEffectivenessStage(moveType, type1, type2, FALSE, &isImmune);
+        ApplyNetTypeEffectiveness(move, effectivenessStage, isImmune, &flags);
     }
     if (targetAbility == ABILITY_WONDER_GUARD
      && (!(flags & MOVE_RESULT_SUPER_EFFECTIVE) || ((flags & (MOVE_RESULT_SUPER_EFFECTIVE | MOVE_RESULT_NOT_VERY_EFFECTIVE)) == (MOVE_RESULT_SUPER_EFFECTIVE | MOVE_RESULT_NOT_VERY_EFFECTIVE)))
@@ -1564,8 +1609,6 @@ static inline void ApplyRandomDmgMultiplier(void)
     {
         gBattleMoveDamage *= randPercent;
         gBattleMoveDamage /= 100;
-        if (gBattleMoveDamage == 0)
-            gBattleMoveDamage = 1;
     }
 }
 
@@ -1574,11 +1617,101 @@ static void Unused_ApplyRandomDmgMultiplier(void)
     ApplyRandomDmgMultiplier();
 }
 
+static void ApplyPostTypeDamageModifiers(void)
+{
+    u8 moveType;
+    u16 sideStatus;
+
+    if (gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
+        return;
+
+    GET_MOVE_TYPE(gCurrentMove, moveType);
+    sideStatus = gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)];
+
+    // Burn is applied after type effectiveness in modern damage calculation.
+    if (IS_MOVE_PHYSICAL(gCurrentMove)
+     && (gBattleMons[gBattlerAttacker].status1 & STATUS1_BURN)
+     && gBattleMons[gBattlerAttacker].ability != ABILITY_GUTS
+     && gCurrentMove != MOVE_FACADE)
+        gBattleMoveDamage /= 2;
+
+    // Reflect and Light Screen are final damage modifiers.
+    if (gCritMultiplier == 1)
+    {
+        if (IS_MOVE_PHYSICAL(gCurrentMove) && (sideStatus & SIDE_STATUS_REFLECT))
+        {
+            if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
+                gBattleMoveDamage = (2 * gBattleMoveDamage + 1) / 3;
+            else
+                gBattleMoveDamage /= 2;
+        }
+        if (IS_MOVE_SPECIAL(gCurrentMove) && (sideStatus & SIDE_STATUS_LIGHTSCREEN))
+        {
+            if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE) && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
+                gBattleMoveDamage = (2 * gBattleMoveDamage + 1) / 3;
+            else
+                gBattleMoveDamage /= 2;
+        }
+    }
+
+    // Defensive/offensive ability modifiers are applied after STAB and type.
+    if (gBattleMons[gBattlerTarget].ability == ABILITY_THICK_FAT
+     && (moveType == TYPE_FIRE || moveType == TYPE_ICE))
+        gBattleMoveDamage /= 2;
+
+    if ((gBattleResources->flags->flags[gBattlerAttacker] & RESOURCE_FLAG_FLASH_FIRE)
+     && moveType == TYPE_FIRE)
+        gBattleMoveDamage = (15 * gBattleMoveDamage) / 10;
+
+    // Situational damage modifiers (e.g. Surf underwater, Earthquake underground).
+    gBattleMoveDamage *= gBattleScripting.dmgMultiplier;
+
+    if ((gStatuses3[gBattlerAttacker] & STATUS3_CHARGED_UP) && moveType == TYPE_ELECTRIC)
+        gBattleMoveDamage *= 2;
+
+    if (gProtectStructs[gBattlerAttacker].helpingHand)
+        gBattleMoveDamage = (15 * gBattleMoveDamage) / 10;
+
+    // Knock Off receives its Gen VI+ bonus even when Sticky Hold prevents item removal.
+    if (gCurrentMove == MOVE_KNOCK_OFF && gBattleMons[gBattlerTarget].item != ITEM_NONE)
+        gBattleMoveDamage = (15 * gBattleMoveDamage) / 10;
+
+    // A non-immune damaging move must deal at least one HP after all modifiers.
+    if (gBattleMoveDamage == 0)
+        gBattleMoveDamage = 1;
+}
+
+static bool8 TrySturdyEndure(void)
+{
+    if (gBattleMons[gBattlerTarget].ability != ABILITY_STURDY
+     || gBattleMons[gBattlerTarget].hp != gBattleMons[gBattlerTarget].maxHP
+     || gBattleMons[gBattlerTarget].hp > gBattleMoveDamage
+     || gBattleMoveDamage <= 0
+     || (gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
+     || (gBattleMons[gBattlerTarget].status2 & STATUS2_SUBSTITUTE)
+     || gProtectStructs[gBattlerTarget].confusionSelfDmg
+     || (gBattleMoves[gCurrentMove].effect == EFFECT_FALSE_SWIPE))
+        return FALSE;
+
+    gBattleMoveDamage = gBattleMons[gBattlerTarget].hp - 1;
+    gLastUsedAbility = ABILITY_STURDY;
+    RecordAbilityBattle(gBattlerTarget, ABILITY_STURDY);
+    BattleScriptPush(gBattlescriptCurrInstr + 1);
+    gBattlescriptCurrInstr = BattleScript_SturdyEndures;
+    return TRUE;
+}
+
 static void Cmd_adjustnormaldamage(void)
 {
     u8 holdEffect, param;
 
-    ApplyRandomDmgMultiplier();
+    if (!sDamageRandomApplied)
+        ApplyRandomDmgMultiplier();
+    sDamageRandomApplied = FALSE;
+    ApplyPostTypeDamageModifiers();
+
+    if (TrySturdyEndure())
+        return;
 
     if (gBattleMons[gBattlerTarget].item == ITEM_ENIGMA_BERRY)
     {
@@ -1622,6 +1755,10 @@ static void Cmd_adjustnormaldamage2(void)
     u8 holdEffect, param;
 
     ApplyRandomDmgMultiplier();
+    sDamageRandomApplied = FALSE;
+
+    if (TrySturdyEndure())
+        return;
 
     if (gBattleMons[gBattlerTarget].item == ITEM_ENIGMA_BERRY)
     {
@@ -1822,7 +1959,7 @@ static void Cmd_datahpupdate(void)
                 if (!gSpecialStatuses[gActiveBattler].dmg && !(gHitMarker & HITMARKER_PASSIVE_DAMAGE))
                     gSpecialStatuses[gActiveBattler].dmg = gHpDealt;
 
-                if (IS_TYPE_PHYSICAL(moveType) && !(gHitMarker & HITMARKER_PASSIVE_DAMAGE) && gCurrentMove != MOVE_PAIN_SPLIT)
+                if (IS_MOVE_PHYSICAL(gCurrentMove) && !(gHitMarker & HITMARKER_PASSIVE_DAMAGE) && gCurrentMove != MOVE_PAIN_SPLIT)
                 {
                     gProtectStructs[gActiveBattler].physicalDmg = gHpDealt;
                     gSpecialStatuses[gActiveBattler].physicalDmg = gHpDealt;
@@ -1837,7 +1974,7 @@ static void Cmd_datahpupdate(void)
                         gSpecialStatuses[gActiveBattler].physicalBattlerId = gBattlerTarget;
                     }
                 }
-                else if (!IS_TYPE_PHYSICAL(moveType) && !(gHitMarker & HITMARKER_PASSIVE_DAMAGE))
+                else if (IS_MOVE_SPECIAL(gCurrentMove) && !(gHitMarker & HITMARKER_PASSIVE_DAMAGE))
                 {
                     gProtectStructs[gActiveBattler].specialDmg = gHpDealt;
                     gSpecialStatuses[gActiveBattler].specialDmg = gHpDealt;
@@ -2142,7 +2279,8 @@ void SetMoveEffect(bool8 primary, u8 certain)
         && gBattleCommunication[MOVE_EFFECT_BYTE] != MOVE_EFFECT_STEAL_ITEM)
         INCREMENT_RETURN
 
-    if (gBattleMons[gEffectBattler].status2 & STATUS2_SUBSTITUTE && affectsUser != MOVE_EFFECT_AFFECTS_USER)
+    if (gBattleMons[gEffectBattler].status2 & STATUS2_SUBSTITUTE
+     && (affectsUser != MOVE_EFFECT_AFFECTS_USER || (gHitMarker & HITMARKER_STATUS_ABILITY_EFFECT)))
         INCREMENT_RETURN
 
     if (gBattleCommunication[MOVE_EFFECT_BYTE] <= PRIMARY_STATUS_MOVE_EFFECT)
@@ -2270,6 +2408,18 @@ void SetMoveEffect(bool8 primary, u8 certain)
             statusChanged = TRUE;
             break;
         case STATUS1_PARALYSIS:
+            if (IS_BATTLER_OF_TYPE(gEffectBattler, TYPE_ELECTRIC))
+            {
+                if ((gHitMarker & HITMARKER_STATUS_ABILITY_EFFECT)
+                    && (primary == TRUE || certain == MOVE_EFFECT_CERTAIN))
+                {
+                    BattleScriptPush(gBattlescriptCurrInstr + 1);
+                    gBattlescriptCurrInstr = BattleScript_PRLZPrevention;
+                    gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_STATUS_HAD_NO_EFFECT;
+                    return;
+                }
+                break;
+            }
             if (gBattleMons[gEffectBattler].ability == ABILITY_LIMBER)
             {
                 if (primary == TRUE || certain == MOVE_EFFECT_CERTAIN)
@@ -2786,7 +2936,7 @@ static void Cmd_seteffectwithchance(void)
         gBattleCommunication[MOVE_EFFECT_BYTE] &= ~MOVE_EFFECT_CERTAIN;
         SetMoveEffect(FALSE, MOVE_EFFECT_CERTAIN);
     }
-    else if (Random() % 100 <= percentChance
+    else if (Random() % 100 < percentChance
              && gBattleCommunication[MOVE_EFFECT_BYTE]
              && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
     {
@@ -2806,6 +2956,14 @@ static void Cmd_seteffectwithchance(void)
 
 static void Cmd_seteffectprimary(void)
 {
+    // Status moves reach their primary effect only after the accuracy check.
+    if (gBattleMoves[gCurrentMove].power == 0 && TryLightningRod())
+    {
+        gBattleCommunication[MOVE_EFFECT_BYTE] = 0;
+        gBattleScripting.multihitMoveEffect = 0;
+        return;
+    }
+
     SetMoveEffect(TRUE, 0);
 }
 
@@ -3468,6 +3626,7 @@ static void Cmd_checkteamslost(void)
 
 static void MoveValuesCleanUp(void)
 {
+    sDamageRandomApplied = FALSE;
     gMoveResultFlags = 0;
     gBattleScripting.dmgMultiplier = 1;
     gCritMultiplier = 1;
@@ -3495,6 +3654,11 @@ static void Cmd_decrementmultihit(void)
         gBattlescriptCurrInstr += 5;
     else
         gBattlescriptCurrInstr = T2_READ_PTR(gBattlescriptCurrInstr + 1);
+
+    if ((gBattleMoves[gCurrentMove].effect == EFFECT_MULTI_HIT
+      || gBattleMoves[gCurrentMove].effect == EFFECT_TRIPLE_KICK)
+     && TryStenchFlinch())
+        return;
 }
 
 static void Cmd_goto(void)
@@ -4104,7 +4268,7 @@ static void Cmd_moveend(void)
             if (gBattleMons[gBattlerTarget].status1 & STATUS1_FREEZE
                 && gBattleMons[gBattlerTarget].hp != 0
                 && gBattlerAttacker != gBattlerTarget
-                && gSpecialStatuses[gBattlerTarget].specialDmg
+                && (gSpecialStatuses[gBattlerTarget].physicalDmg || gSpecialStatuses[gBattlerTarget].specialDmg)
                 && !(gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
                 && moveType == TYPE_FIRE)
             {
@@ -5647,6 +5811,7 @@ static void Cmd_removeitem(void)
 
     usedHeldItem = &gBattleStruct->usedHeldItems[gActiveBattler];
     *usedHeldItem = gBattleMons[gActiveBattler].item;
+    gBattleStruct->pickupUsedHeldItemFlags |= gBitTable[gActiveBattler];
     gBattleMons[gActiveBattler].item = ITEM_NONE;
 
     BtlController_EmitSetMonData(BUFFER_A, REQUEST_HELDITEM_BATTLE, 0, sizeof(gBattleMons[gActiveBattler].item), &gBattleMons[gActiveBattler].item);
@@ -6472,6 +6637,9 @@ static void Cmd_manipulatedamage(void)
     case DMG_DOUBLED:
         gBattleMoveDamage *= 2;
         break;
+    case DMG_MULTIPLIER_1_5:
+        gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
+        break;
     }
 
     gBattlescriptCurrInstr += 2;
@@ -6594,14 +6762,15 @@ static void Cmd_stockpiletobasedamage(void)
     {
         if (gBattleCommunication[MISS_TYPE] != B_MSG_PROTECTED)
         {
+            gDynamicBasePower = gBattleMoves[gCurrentMove].power * gDisableStructs[gBattlerAttacker].stockpileCounter;
             gBattleMoveDamage = CalculateBaseDamage(&gBattleMons[gBattlerAttacker], &gBattleMons[gBattlerTarget], gCurrentMove,
-                                                    gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)], 0,
-                                                    0, gBattlerAttacker, gBattlerTarget)
-                                * gDisableStructs[gBattlerAttacker].stockpileCounter;
+                                                    gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)], gDynamicBasePower,
+                                                    0, gBattlerAttacker, gBattlerTarget);
+            if (gCritMultiplier == 2)
+                gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
+            ApplyRandomDmgMultiplier();
+            sDamageRandomApplied = TRUE;
             gBattleScripting.animTurn = gDisableStructs[gBattlerAttacker].stockpileCounter;
-
-            if (gProtectStructs[gBattlerAttacker].helpingHand)
-                gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
         }
 
         gDisableStructs[gBattlerAttacker].stockpileCounter = 0;
@@ -6724,7 +6893,8 @@ static u8 ChangeStatBuffs(s8 statValue, u8 statId, u8 flags, const u8 *BS_ptr)
             }
             return STAT_CHANGE_DIDNT_WORK;
         }
-        else if (gBattleMons[gActiveBattler].ability == ABILITY_KEEN_EYE
+        else if ((gBattleMons[gActiveBattler].ability == ABILITY_KEEN_EYE
+                   || gBattleMons[gActiveBattler].ability == ABILITY_ILLUMINATE)
                  && !certain && statId == STAT_ACC)
         {
             if (flags == STAT_CHANGE_ALLOW_PTR)
@@ -6818,7 +6988,32 @@ static u8 ChangeStatBuffs(s8 statValue, u8 statId, u8 flags, const u8 *BS_ptr)
 static void Cmd_statbuffchange(void)
 {
     const u8 *jumpPtr = T1_READ_PTR(gBattlescriptCurrInstr + 2);
-    if (ChangeStatBuffs(gBattleScripting.statChanger & 0xF0, GET_STAT_BUFF_ID(gBattleScripting.statChanger), gBattlescriptCurrInstr[1], jumpPtr) == STAT_CHANGE_WORKED)
+    u8 result = ChangeStatBuffs(gBattleScripting.statChanger & 0xF0, GET_STAT_BUFF_ID(gBattleScripting.statChanger), gBattlescriptCurrInstr[1], jumpPtr);
+
+    // Howl raises the Attack of the user and its partner in double battles.
+    if (gCurrentMove == MOVE_HOWL && (gBattlescriptCurrInstr[1] & MOVE_EFFECT_AFFECTS_USER))
+    {
+        u8 partner = GetBattlerAtPosition(GetBattlerPosition(gBattlerAttacker) ^ BIT_FLANK);
+
+        gBattleScripting.statAnimPlayed = (result == STAT_CHANGE_WORKED);
+        gBattlerTarget = gBattlerAttacker;
+
+        if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
+            && !(gAbsentBattlerFlags & gBitTable[partner])
+            && gBattleMons[partner].hp != 0
+            && gBattleMons[partner].statStages[STAT_ATK] < MAX_STAT_STAGE)
+        {
+            gBattleMons[partner].statStages[STAT_ATK]++;
+            gBattlerTarget = partner;
+            gBattleCommunication[MULTISTRING_CHOOSER] = B_MSG_DEFENDER_STAT_ROSE;
+        }
+
+        if (result == STAT_CHANGE_WORKED)
+            gBattlescriptCurrInstr += 6;
+        return;
+    }
+
+    if (result == STAT_CHANGE_WORKED)
         gBattlescriptCurrInstr += 6;
 }
 
@@ -8367,6 +8562,7 @@ static void Cmd_jumpifnopursuitswitchdmg(void)
         }
 
         gCurrentMove = MOVE_PURSUIT;
+        gDynamicBasePower = gBattleMoves[MOVE_PURSUIT].power * 2;
         gCurrMovePos = gChosenMovePos = *(gBattleStruct->chosenMovePositions + gBattlerTarget);
         gBattlescriptCurrInstr += 5;
         gBattleScripting.animTurn = 1;
@@ -8502,14 +8698,8 @@ static void Cmd_recoverbasedonsunlight(void)
 
 static void Cmd_hiddenpowercalc(void)
 {
-    s32 powerBits, typeBits;
+    s32 typeBits;
 
-    powerBits = ((gBattleMons[gBattlerAttacker].hpIV & 2) >> 1)
-              | ((gBattleMons[gBattlerAttacker].attackIV & 2) << 0)
-              | ((gBattleMons[gBattlerAttacker].defenseIV & 2) << 1)
-              | ((gBattleMons[gBattlerAttacker].speedIV & 2) << 2)
-              | ((gBattleMons[gBattlerAttacker].spAttackIV & 2) << 3)
-              | ((gBattleMons[gBattlerAttacker].spDefenseIV & 2) << 4);
     typeBits  = ((gBattleMons[gBattlerAttacker].hpIV & 1) << 0)
               | ((gBattleMons[gBattlerAttacker].attackIV & 1) << 1)
               | ((gBattleMons[gBattlerAttacker].defenseIV & 1) << 2)
@@ -8517,7 +8707,7 @@ static void Cmd_hiddenpowercalc(void)
               | ((gBattleMons[gBattlerAttacker].spAttackIV & 1) << 4)
               | ((gBattleMons[gBattlerAttacker].spDefenseIV & 1) << 5);
 
-    gDynamicBasePower = (40 * powerBits) / 63 + 30;
+    gDynamicBasePower = 60;
 
     // Subtract 3 instead of 1 below because 2 types are excluded (TYPE_NORMAL and TYPE_MYSTERY)
     // The final + 1 skips past Normal, and the following conditional skips TYPE_MYSTERY
@@ -8555,6 +8745,22 @@ static void Cmd_trysetfutureattack(void)
         gWishFutureKnock.futureSightDmg[gBattlerTarget] = CalculateBaseDamage(&gBattleMons[gBattlerAttacker], &gBattleMons[gBattlerTarget], gCurrentMove,
                                                     gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)], 0,
                                                     0, gBattlerAttacker, gBattlerTarget);
+
+        // Future Sight and Doom Desire store damage at selection time in this
+        // FireRed-generation implementation. Preserve the screen state from
+        // the turn they are selected, since screens are no longer in the base formula.
+        if (gSideStatuses[GET_BATTLER_SIDE(gBattlerTarget)] & SIDE_STATUS_LIGHTSCREEN)
+        {
+            if ((gBattleTypeFlags & BATTLE_TYPE_DOUBLE)
+             && CountAliveMonsInBattle(BATTLE_ALIVE_DEF_SIDE) == 2)
+                gWishFutureKnock.futureSightDmg[gBattlerTarget] =
+                    (2 * gWishFutureKnock.futureSightDmg[gBattlerTarget] + 1) / 3;
+            else
+                gWishFutureKnock.futureSightDmg[gBattlerTarget] /= 2;
+
+            if (gWishFutureKnock.futureSightDmg[gBattlerTarget] == 0)
+                gWishFutureKnock.futureSightDmg[gBattlerTarget] = 1;
+        }
 
         if (gProtectStructs[gBattlerAttacker].helpingHand)
             gWishFutureKnock.futureSightDmg[gBattlerTarget] = gWishFutureKnock.futureSightDmg[gBattlerTarget] * 15 / 10;
@@ -8603,9 +8809,6 @@ static void Cmd_trydobeatup(void)
             gBattleMoveDamage *= (GetMonData(&party[gBattleCommunication[0]], MON_DATA_LEVEL) * 2 / 5 + 2);
             gBattleMoveDamage /= gSpeciesInfo[gBattleMons[gBattlerTarget].species].baseDefense;
             gBattleMoveDamage = (gBattleMoveDamage / 50) + 2;
-            if (gProtectStructs[gBattlerAttacker].helpingHand)
-                gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
-
             gBattleCommunication[0]++;
         }
         else if (beforeLoop != 0)
@@ -8764,7 +8967,13 @@ static void Cmd_jumpifnodamage(void)
 
 static void Cmd_settaunt(void)
 {
-    if (gDisableStructs[gBattlerTarget].tauntTimer == 0)
+    if (gBattleMons[gBattlerTarget].ability == ABILITY_OBLIVIOUS)
+    {
+        gLastUsedAbility = ABILITY_OBLIVIOUS;
+        RecordAbilityBattle(gBattlerTarget, ABILITY_OBLIVIOUS);
+        gBattlescriptCurrInstr = BattleScript_ObliviousPreventsTaunt;
+    }
+    else if (gDisableStructs[gBattlerTarget].tauntTimer == 0)
     {
         gDisableStructs[gBattlerTarget].tauntTimer = 2;
         gDisableStructs[gBattlerTarget].tauntTimer2 = 2;
@@ -8950,7 +9159,7 @@ static void Cmd_doubledamagedealtifdamaged(void)
         || (gProtectStructs[gBattlerAttacker].specialDmg != 0
             && gProtectStructs[gBattlerAttacker].specialBattlerId == gBattlerTarget))
     {
-        gBattleScripting.dmgMultiplier = 2;
+        gDynamicBasePower = gBattleMoves[gCurrentMove].power * 2;
     }
 
     gBattlescriptCurrInstr++;
@@ -9198,6 +9407,8 @@ static void Cmd_switchoutabilities(void)
 {
     gActiveBattler = GetBattlerForBattleScript(gBattlescriptCurrInstr[1]);
 
+    gBattleStruct->pickupUsedHeldItemFlags &= ~gBitTable[gActiveBattler];
+
     switch (gBattleMons[gActiveBattler].ability)
     {
     case ABILITY_NATURAL_CURE:
@@ -9344,10 +9555,12 @@ static void Cmd_settypebasedhalvers(void)
 
 static void Cmd_setweatherballtype(void)
 {
-    if (WEATHER_HAS_EFFECT)
+    gDynamicBasePower = 0;
+    gBattleStruct->dynamicMoveType = 0;
+
+    if (WEATHER_HAS_EFFECT && (gBattleWeather & B_WEATHER_ANY))
     {
-        if (gBattleWeather & B_WEATHER_ANY)
-            gBattleScripting.dmgMultiplier = 2;
+        gDynamicBasePower = gBattleMoves[gCurrentMove].power * 2;
         if (gBattleWeather & B_WEATHER_RAIN)
             *(&gBattleStruct->dynamicMoveType) = TYPE_WATER | F_DYNAMIC_TYPE_2;
         else if (gBattleWeather & B_WEATHER_SANDSTORM)
@@ -9356,8 +9569,6 @@ static void Cmd_setweatherballtype(void)
             *(&gBattleStruct->dynamicMoveType) = TYPE_FIRE | F_DYNAMIC_TYPE_2;
         else if (gBattleWeather & B_WEATHER_HAIL)
             *(&gBattleStruct->dynamicMoveType) = TYPE_ICE | F_DYNAMIC_TYPE_2;
-        else
-            *(&gBattleStruct->dynamicMoveType) = TYPE_NORMAL | F_DYNAMIC_TYPE_2;
     }
 
     gBattlescriptCurrInstr++;
@@ -9373,6 +9584,7 @@ static void Cmd_tryrecycleitem(void)
     {
         gLastUsedItem = *usedHeldItem;
         *usedHeldItem = ITEM_NONE;
+        gBattleStruct->pickupUsedHeldItemFlags &= ~gBitTable[gActiveBattler];
         gBattleMons[gActiveBattler].item = gLastUsedItem;
 
         BtlController_EmitSetMonData(BUFFER_A, REQUEST_HELDITEM_BATTLE, 0, sizeof(gBattleMons[gActiveBattler].item), &gBattleMons[gActiveBattler].item);
