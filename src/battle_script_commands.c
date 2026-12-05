@@ -1174,9 +1174,10 @@ static void Cmd_ppreduce(void)
 
 static void Cmd_critcalc(void)
 {
-    sDamageRandomApplied = FALSE;
     u8 holdEffect;
     u16 item, critChance;
+
+    sDamageRandomApplied = FALSE;
 
     item = gBattleMons[gBattlerAttacker].item;
 
@@ -1624,7 +1625,7 @@ static void ApplyPostTypeDamageModifiers(void)
     u8 moveType;
     u16 sideStatus;
 
-    if (gBattleMoveDamage <= 0 || (gMoveResultFlags & MOVE_RESULT_DOESNT_AFFECT_FOE))
+    if (gBattleMoveDamage <= 0 || (gMoveResultFlags & MOVE_RESULT_NO_EFFECT))
         return;
 
     GET_MOVE_TYPE(gCurrentMove, moveType);
@@ -1689,6 +1690,7 @@ static bool8 TrySturdyEndure(void)
      || gBattleMons[gBattlerTarget].hp != gBattleMons[gBattlerTarget].maxHP
      || gBattleMons[gBattlerTarget].hp > gBattleMoveDamage
      || gBattleMoveDamage <= 0
+     || (gMoveResultFlags & MOVE_RESULT_NO_EFFECT)
      || (gBattleMons[gBattlerTarget].status2 & STATUS2_SUBSTITUTE)
      || gProtectStructs[gBattlerTarget].confusionSelfDmg
      || (gBattleMoves[gCurrentMove].effect == EFFECT_FALSE_SWIPE))
