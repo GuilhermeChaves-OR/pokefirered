@@ -585,7 +585,7 @@ static const struct StatFractions sAccuracyStageRatios[] =
 };
 
 // The chance is 1/N for each stage.
-static const u16 sCriticalHitChance[] = {16, 8, 4, 3, 2};
+static const u16 sCriticalHitChance[] = {24, 8, 2, 1}; // Gen VI+ critical stages: 1/24, 1/8, 1/2, guaranteed.
 
 static const u32 sStatusFlagsForMoveEffects[NUM_MOVE_EFFECTS] =
 {
@@ -1220,7 +1220,9 @@ static void Cmd_damagecalc(void)
      && gBattleMons[gBattlerTarget].item != ITEM_NONE
      && gBattleMons[gBattlerTarget].ability != ABILITY_STICKY_HOLD)
         gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
-    gBattleMoveDamage = gBattleMoveDamage * gCritMultiplier * gBattleScripting.dmgMultiplier;
+    if (gCritMultiplier == 2)
+        gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
+    gBattleMoveDamage *= gBattleScripting.dmgMultiplier;
 
     if (gStatuses3[gBattlerAttacker] & STATUS3_CHARGED_UP && gBattleMoves[gCurrentMove].type == TYPE_ELECTRIC)
         gBattleMoveDamage *= 2;
@@ -1242,7 +1244,9 @@ void AI_CalcDmg(u8 attacker, u8 defender)
      && gBattleMons[defender].ability != ABILITY_STICKY_HOLD)
         gBattleMoveDamage = gBattleMoveDamage * 15 / 10;
     gDynamicBasePower = 0;
-    gBattleMoveDamage = gBattleMoveDamage * gCritMultiplier * gBattleScripting.dmgMultiplier;
+    if (gCritMultiplier == 2)
+        gBattleMoveDamage = (gBattleMoveDamage * 3) / 2;
+    gBattleMoveDamage *= gBattleScripting.dmgMultiplier;
 
     if (gStatuses3[attacker] & STATUS3_CHARGED_UP && gBattleMoves[gCurrentMove].type == TYPE_ELECTRIC)
         gBattleMoveDamage *= 2;
