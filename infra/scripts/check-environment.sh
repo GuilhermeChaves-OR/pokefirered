@@ -18,23 +18,31 @@ for arg in "$@"; do
 done
 
 required_commands=(
-    git make gcc g++ perl python3
-    arm-none-eabi-gcc arm-none-eabi-as arm-none-eabi-ld
-    arm-none-eabi-objcopy arm-none-eabi-objdump
+    git make gcc g++ perl python3 pkg-config gdb-multiarch
+    arm-none-eabi-gcc arm-none-eabi-cpp arm-none-eabi-as
+    arm-none-eabi-ld arm-none-eabi-objcopy arm-none-eabi-objdump
 )
 
 missing=()
 for command_name in "${required_commands[@]}"; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         missing+=("$command_name")
+    else
+        echo "OK command: $command_name"
     fi
 done
 
-if (("${#missing[@]}" > 0)); then
-    printf 'MISSING COMMAND: %s\n' "${missing[@]}" >&2
+if command -v pkg-config >/dev/null 2>&1; then
+    if pkg-config --exists libpng; then
+        echo "OK libpng: $(pkg-config --modversion libpng)"
+    else
+        echo "MISSING development library: libpng" >&2
+        missing+=("libpng-dev")
+    fi
 fi
 
-python3 - <<'PY'
+if command -v python3 >/dev/null 2>&1; then
+    if ! python3 - <<'PY'
 import importlib
 import sys
 
@@ -51,8 +59,10 @@ if missing:
     print("MISSING Python modules: " + ", ".join(missing), file=sys.stderr)
     sys.exit(1)
 PY
-
-python_status=$?
+    then
+        missing+=("Python analysis modules")
+    fi
+fi
 
 if ((REQUIRE_AGBCC)); then
     for binary in agbcc old_agbcc agbcc_arm; do
@@ -63,17 +73,15 @@ if ((REQUIRE_AGBCC)); then
             echo "OK agbcc executable: $binary"
         fi
     done
-else
-    if [[ ! -x "$REPO_ROOT/tools/agbcc/bin/agbcc" ]]; then
-        echo "NOTICE: agbcc is not installed; run infra/scripts/bootstrap-agbcc.sh for legacy builds."
-    fi
+elif [[ ! -x "$REPO_ROOT/tools/agbcc/bin/agbcc" ]]; then
+    echo "NOTICE: agbcc is not installed; run infra/scripts/bootstrap-agbcc.sh for legacy builds."
 fi
 
 if ((BUILD_TOOLS)); then
     make -C "$REPO_ROOT" -j"${BUILD_JOBS:-2}" tools
 fi
 
-if (("${#missing[@]}" > 0)) || ((python_status != 0)); then
+if (("${#missing[@]}" > 0)); then
     echo "Environment check FAILED." >&2
     exit 1
 fi
