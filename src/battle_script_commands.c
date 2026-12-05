@@ -8561,6 +8561,7 @@ static void Cmd_jumpifnopursuitswitchdmg(void)
         }
 
         gCurrentMove = MOVE_PURSUIT;
+        gDynamicBasePower = gBattleMoves[MOVE_PURSUIT].power * 2;
         gCurrMovePos = gChosenMovePos = *(gBattleStruct->chosenMovePositions + gBattlerTarget);
         gBattlescriptCurrInstr += 5;
         gBattleScripting.animTurn = 1;
@@ -9144,7 +9145,7 @@ static void Cmd_doubledamagedealtifdamaged(void)
         || (gProtectStructs[gBattlerAttacker].specialDmg != 0
             && gProtectStructs[gBattlerAttacker].specialBattlerId == gBattlerTarget))
     {
-        gBattleScripting.dmgMultiplier = 2;
+        gDynamicBasePower = gBattleMoves[gCurrentMove].power * 2;
     }
 
     gBattlescriptCurrInstr++;
@@ -9540,10 +9541,12 @@ static void Cmd_settypebasedhalvers(void)
 
 static void Cmd_setweatherballtype(void)
 {
-    if (WEATHER_HAS_EFFECT)
+    gDynamicBasePower = 0;
+    gBattleStruct->dynamicMoveType = 0;
+
+    if (WEATHER_HAS_EFFECT && (gBattleWeather & B_WEATHER_ANY))
     {
-        if (gBattleWeather & B_WEATHER_ANY)
-            gBattleScripting.dmgMultiplier = 2;
+        gDynamicBasePower = gBattleMoves[gCurrentMove].power * 2;
         if (gBattleWeather & B_WEATHER_RAIN)
             *(&gBattleStruct->dynamicMoveType) = TYPE_WATER | F_DYNAMIC_TYPE_2;
         else if (gBattleWeather & B_WEATHER_SANDSTORM)
@@ -9552,8 +9555,6 @@ static void Cmd_setweatherballtype(void)
             *(&gBattleStruct->dynamicMoveType) = TYPE_FIRE | F_DYNAMIC_TYPE_2;
         else if (gBattleWeather & B_WEATHER_HAIL)
             *(&gBattleStruct->dynamicMoveType) = TYPE_ICE | F_DYNAMIC_TYPE_2;
-        else
-            *(&gBattleStruct->dynamicMoveType) = TYPE_NORMAL | F_DYNAMIC_TYPE_2;
     }
 
     gBattlescriptCurrInstr++;
